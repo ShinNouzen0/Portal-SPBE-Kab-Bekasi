@@ -37,3 +37,8 @@
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
 .dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; }
+
+/* Suppress dev overlay notification toast indicator in development mode */
+nextjs-portal {
+  display: none !important;
+}

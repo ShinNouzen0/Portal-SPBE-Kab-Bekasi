@@ -30,13 +30,6 @@ export default function AdminOpdPage() {
   const { isSuperAdmin, currentAdmin } = useCurrentAdmin();
   const { opdList, addOpd, updateOpd, deleteOpd, syncWithServices } = useOpdList();
 
-  // Automatic RBAC redirect for non-superadmin
-  useEffect(() => {
-    if (!isSuperAdmin) {
-      router.replace("/admin?unauthorized=1");
-    }
-  }, [isSuperAdmin, router]);
-
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedStatus, setSelectedStatus] = useState("all");

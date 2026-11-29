@@ -27,12 +27,12 @@ export default function Home() {
   useEffect(() => {
     setIsMounted(true);
   }, []);
-  
+
   // States for main search & category
   const [searchQuery, setSearchQuery] = useState("");
   const [activeType, setActiveType] = useState<"Semua" | "Layanan Publik" | "Administrasi Pemerintahan">("Semua");
   const [selectedCategory, setSelectedCategory] = useState("Semua");
-  
+
   // State for OPD Section
   const [selectedOpd, setSelectedOpd] = useState<string | null>(null);
 
@@ -78,33 +78,38 @@ export default function Home() {
     setSelectedCategory("Semua");
   }, [activeType]);
 
-  const filteredByType = activeType === "Semua" ? services : services.filter(s => s.serviceType === activeType);
-  const uniqueCategories = Array.from(new Set(filteredByType.map(s => s.category))).sort();
+  const filteredByType = activeType === "Semua" ? services : services.filter(s => s && s.serviceType === activeType);
+  const uniqueCategories = Array.from(new Set(filteredByType.map(s => s?.category || "Lainnya"))).filter(Boolean).sort();
   const categories = ["Semua", ...uniqueCategories];
-  const agencies = Array.from(new Set(filteredByType.map(s => s.agency))).sort();
+  const agencies = Array.from(new Set(filteredByType.map(s => s?.agency || "Diskominfosantik"))).filter(Boolean).sort();
 
   const categoryCounts = categories.reduce((acc, cat) => {
     if (cat === "Semua") {
       acc[cat] = filteredByType.length;
     } else {
-      acc[cat] = filteredByType.filter(s => s.category === cat).length;
+      acc[cat] = filteredByType.filter(s => (s?.category || "Lainnya") === cat).length;
     }
     return acc;
   }, {} as Record<string, number>);
 
   const typeCounts = {
     Semua: services.length,
-    "Layanan Publik": services.filter(s => s.serviceType === "Layanan Publik").length,
-    "Administrasi Pemerintahan": services.filter(s => s.serviceType === "Administrasi Pemerintahan").length,
+    "Layanan Publik": services.filter(s => s?.serviceType === "Layanan Publik").length,
+    "Administrasi Pemerintahan": services.filter(s => s?.serviceType === "Administrasi Pemerintahan").length,
   };
 
   // Filter for Main Services Section
   const filteredServices = services.filter((service) => {
-    const query = searchQuery.toLowerCase();
-    const matchesSearch = 
-      service.name.toLowerCase().includes(query) || 
-      service.description.toLowerCase().includes(query) ||
-      service.agency.toLowerCase().includes(query);
+    if (!service) return false;
+    const query = searchQuery.toLowerCase().trim();
+    const sName = (service.name || "").toLowerCase();
+    const sDesc = (service.description || "").toLowerCase();
+    const sAgency = (service.agency || "").toLowerCase();
+    const matchesSearch =
+      !query ||
+      sName.includes(query) ||
+      sDesc.includes(query) ||
+      sAgency.includes(query);
     const matchesType = activeType === "Semua" || service.serviceType === activeType;
     const matchesCategory = selectedCategory === "Semua" || service.category === selectedCategory;
     return matchesSearch && matchesType && matchesCategory;
@@ -161,10 +166,10 @@ export default function Home() {
   };
 
   // Filter for OPD Section / Layanan Unggulan Daerah
-  let opdServices = selectedOpd 
+  let opdServices = selectedOpd
     ? filteredByType.filter(s => s.agency === selectedOpd)
     : filteredByType.filter(s => Boolean(s.isFeatured));
-    
+
   if (!selectedOpd && opdServices.length === 0) {
     opdServices = filteredByType.slice(0, 8); // fallback
   }
@@ -209,14 +214,14 @@ export default function Home() {
           />
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-[55%] w-[700px] h-[360px] bg-blue-500/10 dark:bg-blue-500/20 rounded-full blur-[90px]" />
         </motion.div>
-        
+
         {/* Subtle dot grid overlay */}
         <div
           className="absolute inset-0 opacity-[0.022] dark:opacity-[0.055] pointer-events-none"
           style={{ backgroundImage: 'radial-gradient(circle, #64748b 1px, transparent 1px)', backgroundSize: '30px 30px' }}
         />
 
-        <motion.div 
+        <motion.div
           className="container mx-auto max-w-5xl text-center relative z-10"
           style={{ y: yText }}
           initial="hidden"
@@ -244,7 +249,7 @@ export default function Home() {
             >
               Pemerintahan
             </motion.span>
-            <br className="hidden md:block"/>
+            <br className="hidden md:block" />
             <motion.span
               initial={{ opacity: 0, scale: 0.85, filter: "blur(12px)" }}
               animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
@@ -303,6 +308,7 @@ export default function Home() {
             </div>
             <input
               type="text"
+              suppressHydrationWarning
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari layanan, aplikasi, atau OPD..."
@@ -336,10 +342,10 @@ export default function Home() {
             className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4 md:gap-6 max-w-6xl mx-auto"
           >
             {([
-              { label: "Aplikasi Aktif",    value: isMounted ? services.length : 0,  suffix: "+", display: null, Icon: Activity,  topBg: "from-blue-500 to-blue-600",   iconBg: "bg-blue-100 dark:bg-blue-500/10",   iconColor: "text-blue-600 dark:text-blue-400"   },
-              { label: "Perangkat Daerah", value: isMounted ? (opdList.length > 0 ? opdList.length : agencies.length) : 0,  suffix: "+", display: null, Icon: Building2, topBg: "from-indigo-500 to-indigo-600", iconBg: "bg-indigo-100 dark:bg-indigo-500/10", iconColor: "text-indigo-600 dark:text-indigo-400" },
-              { label: "Kategori Layanan", value: isMounted ? uniqueCategories.length : 0, suffix: "+", display: null, Icon: Layers,    topBg: "from-violet-500 to-violet-600", iconBg: "bg-violet-100 dark:bg-violet-500/10", iconColor: "text-violet-600 dark:text-violet-400" },
-              { label: "Akses Transparan", value: 0,               suffix: "",  display: "24/7", Icon: Clock,   topBg: "from-sky-500 to-sky-600",     iconBg: "bg-sky-100 dark:bg-sky-500/10",     iconColor: "text-sky-600 dark:text-sky-400"     },
+              { label: "Aplikasi Aktif", value: isMounted ? services.length : 0, suffix: "+", display: null, Icon: Activity, topBg: "from-blue-500 to-blue-600", iconBg: "bg-blue-100 dark:bg-blue-500/10", iconColor: "text-blue-600 dark:text-blue-400" },
+              { label: "Perangkat Daerah", value: isMounted ? (opdList.length > 0 ? opdList.length : agencies.length) : 0, suffix: "+", display: null, Icon: Building2, topBg: "from-indigo-500 to-indigo-600", iconBg: "bg-indigo-100 dark:bg-indigo-500/10", iconColor: "text-indigo-600 dark:text-indigo-400" },
+              { label: "Kategori Layanan", value: isMounted ? uniqueCategories.length : 0, suffix: "+", display: null, Icon: Layers, topBg: "from-violet-500 to-violet-600", iconBg: "bg-violet-100 dark:bg-violet-500/10", iconColor: "text-violet-600 dark:text-violet-400" },
+              { label: "Akses Transparan", value: 0, suffix: "", display: "24/7", Icon: Clock, topBg: "from-sky-500 to-sky-600", iconBg: "bg-sky-100 dark:bg-sky-500/10", iconColor: "text-sky-600 dark:text-sky-400" },
             ] as const).map((stat, i) => (
               <motion.div
                 key={i}
@@ -368,7 +374,7 @@ export default function Home() {
 
       {/* Main Services Section */}
       <section id="layanan" className="py-14 sm:py-24 px-3 sm:px-4 container mx-auto scroll-mt-16">
-        <motion.div 
+        <motion.div
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true }}
@@ -382,6 +388,26 @@ export default function Home() {
           <p className="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
             Temukan layanan publik dan administrasi berdasarkan kategori yang Anda butuhkan.
           </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 mt-5">
+            <a
+              href="#faq"
+              onClick={(e) => {
+                e.preventDefault();
+                window.dispatchEvent(
+                  new CustomEvent("select-faq-category", { detail: "dinas" })
+                );
+                const faqEl = document.getElementById("faq");
+                if (faqEl) {
+                  faqEl.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/80 border border-indigo-200/80 dark:border-indigo-800/80 transition-all shadow-xs hover:shadow-sm active:scale-95 cursor-pointer"
+            >
+              <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span>FAQ Layanan Dinas / OPD</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
         </motion.div>
 
         {/* Tabs for Service Type (Desktop Only - Smooth Pill Glide) */}
@@ -394,11 +420,10 @@ export default function Home() {
                 <button
                   key={type}
                   onClick={() => setActiveType(type)}
-                  className={`relative px-6 py-2.5 rounded-full text-sm font-bold transition-colors duration-200 flex items-center gap-2.5 z-10 ${
-                    isActive
-                      ? "text-white"
-                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                  }`}
+                  className={`relative px-6 py-2.5 rounded-full text-sm font-bold transition-colors duration-200 flex items-center gap-2.5 z-10 ${isActive
+                    ? "text-white"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    }`}
                 >
                   {isActive && (
                     <motion.div
@@ -409,11 +434,10 @@ export default function Home() {
                   )}
                   <span>{type}</span>
                   <span
-                    className={`text-xs px-2 py-0.5 rounded-full font-semibold transition-colors ${
-                      isActive
-                        ? "bg-blue-700/70 text-white"
-                        : "bg-slate-200/80 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
-                    }`}
+                    className={`text-xs px-2 py-0.5 rounded-full font-semibold transition-colors ${isActive
+                      ? "bg-blue-700/70 text-white"
+                      : "bg-slate-200/80 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
+                      }`}
                     suppressHydrationWarning
                   >
                     {isMounted ? count : 0}
@@ -479,7 +503,7 @@ export default function Home() {
 
         {/* Empty State */}
         {!loading && filteredServices.length === 0 && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="text-center py-24 bg-white dark:bg-slate-800/50 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-sm"
@@ -491,7 +515,7 @@ export default function Home() {
             <p className="text-slate-500 dark:text-slate-400 max-w-md mx-auto">
               Maaf, kami tidak dapat menemukan layanan dengan kata kunci &quot;<span className="font-semibold">{searchQuery}</span>&quot;.
             </p>
-            <button 
+            <button
               onClick={() => { setSearchQuery(""); setSelectedCategory("Semua"); }}
               className="mt-6 bg-blue-50 dark:bg-slate-700 text-blue-600 dark:text-blue-400 px-6 py-2.5 rounded-full font-semibold hover:bg-blue-100 dark:hover:bg-slate-600 transition-colors"
             >
@@ -504,7 +528,7 @@ export default function Home() {
         {!loading && filteredServices.length > 0 && (
           <div className="w-full relative">
             <AnimatePresence mode="wait">
-              <motion.div 
+              <motion.div
                 key={`${currentPage}-${activeType}-${selectedCategory}-${searchQuery ? 'search' : 'all'}`}
                 initial="hidden"
                 animate="visible"
@@ -523,21 +547,21 @@ export default function Home() {
                 className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 min-w-0 max-w-full"
               >
                 {serviceChunks[currentPage - 1]?.map((service) => (
-                  <motion.div 
+                  <motion.div
                     key={service.id}
                     variants={{
                       hidden: { opacity: 0, y: shouldReduceMotion ? 0 : 16 },
-                      visible: { 
-                        opacity: 1, 
-                        y: 0, 
-                        transition: { duration: 0.35, ease: "easeOut" } 
+                      visible: {
+                        opacity: 1,
+                        y: 0,
+                        transition: { duration: 0.35, ease: "easeOut" }
                       }
                     }}
                     className="h-full"
                   >
-                    <ServiceCard 
-                      service={service} 
-                      onClick={(s) => setSelectedService(s)} 
+                    <ServiceCard
+                      service={service}
+                      onClick={(s) => setSelectedService(s)}
                     />
                   </motion.div>
                 ))}
@@ -558,7 +582,7 @@ export default function Home() {
                     <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 group-hover:-translate-x-0.5 transition-transform" />
                     <span className="hidden sm:inline">Sebelumnya</span>
                   </button>
-                  
+
                   {/* Nomor Halaman - Mobile View (Maks 5 item, sangat pas di layar hp) */}
                   <div className="flex sm:hidden items-center gap-1 overflow-x-auto hide-scrollbar max-w-full py-1">
                     {getPaginationPages(currentPage, serviceChunks.length, 5).map((page, idx) => {
@@ -580,11 +604,10 @@ export default function Home() {
                         <button
                           key={page}
                           onClick={() => handlePageChange(page)}
-                          className={`w-8 h-8 rounded-full font-bold text-xs transition-all flex items-center justify-center shrink-0 ${
-                            isCurrent
-                              ? "bg-blue-600 text-white shadow-md shadow-blue-500/30 scale-105"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700"
-                          }`}
+                          className={`w-8 h-8 rounded-full font-bold text-xs transition-all flex items-center justify-center shrink-0 ${isCurrent
+                            ? "bg-blue-600 text-white shadow-md shadow-blue-500/30 scale-105"
+                            : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700"
+                            }`}
                         >
                           {page}
                         </button>
@@ -613,11 +636,10 @@ export default function Home() {
                         <button
                           key={page}
                           onClick={() => handlePageChange(page)}
-                          className={`w-10 h-10 rounded-full font-bold text-sm transition-all flex items-center justify-center ${
-                            isCurrent
-                              ? "bg-blue-600 text-white shadow-md shadow-blue-500/30 scale-110"
-                              : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-blue-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700"
-                          }`}
+                          className={`w-10 h-10 rounded-full font-bold text-sm transition-all flex items-center justify-center ${isCurrent
+                            ? "bg-blue-600 text-white shadow-md shadow-blue-500/30 scale-110"
+                            : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-blue-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700"
+                            }`}
                         >
                           {page}
                         </button>
@@ -652,7 +674,7 @@ export default function Home() {
       {/* Perangkat Daerah Section (Now SPA) */}
       <section id="perangkat-daerah" className="py-24 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-100 dark:border-slate-800 scroll-mt-16 overflow-hidden">
         <div className="container mx-auto px-4 max-w-7xl">
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -660,9 +682,9 @@ export default function Home() {
           >
             <div>
               <div className="inline-flex items-center justify-center p-2 bg-white dark:bg-slate-800 rounded-2xl mb-6 shadow-sm border border-slate-100 dark:border-slate-700">
-                <img 
-                  src="/logos/logo-pemda.png" 
-                  alt="Logo Pemda Kabupaten Bekasi" 
+                <img
+                  src="/logos/logo-pemda.png"
+                  alt="Logo Pemda Kabupaten Bekasi"
                   className="w-12 h-12 md:w-14 md:h-14 object-contain"
                 />
               </div>
@@ -684,11 +706,10 @@ export default function Home() {
                 <div className="flex xl:flex-col overflow-x-auto xl:overflow-y-auto max-h-[60vh] hide-scrollbar p-2">
                   <button
                     onClick={() => setSelectedOpd(null)}
-                    className={`relative flex-shrink-0 xl:w-full text-left px-5 py-3.5 m-1 rounded-xl text-sm font-semibold transition-all duration-200 z-10 ${
-                      selectedOpd === null 
-                        ? "text-indigo-700 dark:text-indigo-300" 
-                        : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                    }`}
+                    className={`relative flex-shrink-0 xl:w-full text-left px-5 py-3.5 m-1 rounded-xl text-sm font-semibold transition-all duration-200 z-10 ${selectedOpd === null
+                      ? "text-indigo-700 dark:text-indigo-300"
+                      : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                      }`}
                   >
                     {selectedOpd === null && (
                       <motion.div
@@ -706,11 +727,10 @@ export default function Home() {
                       <button
                         key={agency}
                         onClick={() => setSelectedOpd(agency)}
-                        className={`relative flex-shrink-0 xl:w-full text-left px-5 py-3.5 m-1 rounded-xl text-sm font-medium transition-all duration-200 flex justify-between items-center gap-4 z-10 ${
-                          isSelected 
-                            ? "text-indigo-700 dark:text-indigo-300 font-semibold" 
-                            : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                        }`}
+                        className={`relative flex-shrink-0 xl:w-full text-left px-5 py-3.5 m-1 rounded-xl text-sm font-medium transition-all duration-200 flex justify-between items-center gap-4 z-10 ${isSelected
+                          ? "text-indigo-700 dark:text-indigo-300 font-semibold"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                          }`}
                       >
                         {isSelected && (
                           <motion.div
@@ -720,11 +740,10 @@ export default function Home() {
                           />
                         )}
                         <span className="truncate">{agency}</span>
-                        <span className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 transition-colors ${
-                           isSelected 
-                             ? "bg-indigo-200/60 dark:bg-indigo-500/40 text-indigo-700 dark:text-indigo-300" 
-                             : "bg-slate-100 dark:bg-slate-700 text-slate-500"
-                        }`} suppressHydrationWarning>
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 transition-colors ${isSelected
+                          ? "bg-indigo-200/60 dark:bg-indigo-500/40 text-indigo-700 dark:text-indigo-300"
+                          : "bg-slate-100 dark:bg-slate-700 text-slate-500"
+                          }`} suppressHydrationWarning>
                           {isMounted ? count : 0}
                         </span>
                       </button>
@@ -743,7 +762,7 @@ export default function Home() {
               </div>
 
               <AnimatePresence mode="wait">
-                <motion.div 
+                <motion.div
                   key={selectedOpd || "all"}
                   initial="hidden"
                   animate="visible"
@@ -767,10 +786,10 @@ export default function Home() {
                         key={`opd-${service.id}`}
                         variants={{
                           hidden: { opacity: 0, y: shouldReduceMotion ? 0 : 16 },
-                          visible: { 
-                            opacity: 1, 
-                            y: 0, 
-                            transition: { duration: 0.35, ease: "easeOut" } 
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.35, ease: "easeOut" }
                           }
                         }}
                       >
@@ -809,16 +828,16 @@ export default function Home() {
       <FaqSection />
 
       {/* Command Palette for Quick Search */}
-      <CommandPalette 
-        services={services} 
-        onSelectService={(s) => setSelectedService(s)} 
+      <CommandPalette
+        services={services}
+        onSelectService={(s) => setSelectedService(s)}
       />
 
       {/* Modal Detail */}
-      <ServiceModal 
-        service={selectedService} 
-        isOpen={!!selectedService} 
-        onClose={() => setSelectedService(null)} 
+      <ServiceModal
+        service={selectedService}
+        isOpen={!!selectedService}
+        onClose={() => setSelectedService(null)}
       />
     </div>
   );

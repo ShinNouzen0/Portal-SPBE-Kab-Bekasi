@@ -34,13 +34,6 @@ export default function AdminLogsPage() {
   const { logs, clearLogs } = useAuditLogs();
   const { isSuperAdmin, currentAdmin } = useCurrentAdmin();
 
-  // Automatic RBAC redirect for non-superadmin
-  useEffect(() => {
-    if (!isSuperAdmin) {
-      router.replace("/admin?unauthorized=1");
-    }
-  }, [isSuperAdmin, router]);
-
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedAction, setSelectedAction] = useState<string>("all");
   const [selectedEntity, setSelectedEntity] = useState<string>("all");

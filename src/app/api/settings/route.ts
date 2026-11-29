@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_SETTINGS } from "@/data/initialData";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const setting = await prisma.systemSetting.findUnique({

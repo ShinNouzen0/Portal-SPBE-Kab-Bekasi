@@ -501,8 +501,6 @@ export default function SpbeHistory() {
     []
   );
 
-  if (!mounted) return null;
-
   const predikatMeta = getPredikatMeta(activeData.indeks);
 
   return (
@@ -976,10 +974,6 @@ export default function SpbeHistory() {
                             </text>
                           </g>
                         )}
-
-                        <title>
-                          {SPBE_ASPECTS[i]}: {activeData.aspectScores[i]?.toFixed(1)}
-                        </title>
                       </g>
                     );
                   })}

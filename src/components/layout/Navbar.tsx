@@ -151,15 +151,18 @@ export default function Navbar() {
             </button>
 
             {/* Dark Mode Toggle */}
-            {mounted && (
-              <button
-                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                className="p-2 sm:p-2.5 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-full transition-all hover:scale-110 active:scale-95 border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
-                aria-label="Toggle Dark Mode"
-              >
-                {theme === "dark" ? <Sun className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400" /> : <Moon className="w-4 h-4 sm:w-5 sm:h-5 text-slate-600" />}
-              </button>
-            )}
+            <button
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              className="p-2 sm:p-2.5 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 rounded-full transition-all hover:scale-110 active:scale-95 border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+              aria-label="Toggle Dark Mode"
+              suppressHydrationWarning
+            >
+              {mounted && theme === "dark" ? (
+                <Sun className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4 sm:w-5 sm:h-5 text-slate-600 dark:text-slate-400" />
+              )}
+            </button>
 
             {/* Mobile Menu Toggle */}
             <button

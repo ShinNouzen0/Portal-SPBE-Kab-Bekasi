@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="mailGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.15"/>
+    </filter>
+  </defs>
+  <!-- Rounded Rect container -->
+  <rect x="14" y="14" width="92" height="92" rx="24" fill="url(#mailGrad)" filter="url(#shadow)"/>
+  <!-- Envelope -->
+  <rect x="30" y="38" width="60" height="44" rx="6" fill="#FFFFFF"/>
+  <path d="M30 42 L60 64 L90 42" fill="none" stroke="#2563EB" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Seal / Stamp -->
+  <circle cx="60" cy="64" r="7" fill="#F59E0B"/>
+  <path d="M57 64 L59 66 L63 62" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

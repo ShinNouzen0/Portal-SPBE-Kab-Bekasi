@@ -25,6 +25,7 @@ node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+debug.log
 
 # environment variables & secrets (CRITICAL: DO NOT COMMIT)
 .env

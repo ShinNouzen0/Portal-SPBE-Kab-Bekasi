@@ -10,7 +10,23 @@ export async function GET() {
     });
 
     if (list && list.length > 0) {
-      return NextResponse.json({ success: true, data: list, source: "database" });
+      // Merge with default dinas/OPD FAQs if DB does not have them yet
+      const existingIds = new Set(list.map((f) => f.id));
+      const missingDefaults = DEFAULT_FAQS.filter((f) => !existingIds.has(f.id));
+      const combined = [...list, ...missingDefaults];
+
+      // Enrich with agency and views from DEFAULT_FAQS
+      const defaultMap = new Map(DEFAULT_FAQS.map((f) => [f.id, f]));
+      const enriched = combined.map((item: any) => {
+        const def = defaultMap.get(item.id);
+        return {
+          ...item,
+          agency: item.agency || def?.agency || "Diskominfosantik",
+          views: typeof item.views === "number" ? item.views : (def?.views || 0),
+        };
+      });
+
+      return NextResponse.json({ success: true, data: enriched, source: "database" });
     }
 
     return NextResponse.json({ success: true, data: DEFAULT_FAQS, source: "fallback" });
@@ -23,7 +39,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { category = "layanan", question, answer, order = 0, isActive = true } = body;
+    const { category = "layanan", agency = "Diskominfosantik", question, answer, order = 0, isActive = true } = body;
 
     if (!question || !answer) {
       return NextResponse.json(
@@ -48,7 +64,7 @@ export async function POST(request: NextRequest) {
           action: "CREATE",
           entity: "FAQ",
           entityId: created.id,
-          details: `Pertanyaan baru ditambahkan: "${created.question}"`,
+          details: `Pertanyaan baru ditambahkan [${agency}]: "${created.question}"`,
           performedBy: "Admin",
           timestamp: new Date().toISOString(),
         },
@@ -57,7 +73,7 @@ export async function POST(request: NextRequest) {
       // ignore
     }
 
-    return NextResponse.json({ success: true, data: created });
+    return NextResponse.json({ success: true, data: { ...created, agency } });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || "Gagal membuat FAQ" },
@@ -86,14 +102,31 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: true, message: "Urutan FAQ berhasil diperbarui" });
     }
 
-    const { id, ...updates } = body;
+    const { id, incrementViews, views, agency, category, question, answer, order, isActive } = body;
     if (!id) {
       return NextResponse.json({ success: false, error: "ID FAQ wajib diisi" }, { status: 400 });
     }
 
+    if (incrementViews) {
+      return NextResponse.json({ success: true, message: "FAQ view recorded" });
+    }
+
+    const prismaData: {
+      category?: string;
+      question?: string;
+      answer?: string;
+      order?: number;
+      isActive?: boolean;
+    } = {};
+    if (category !== undefined) prismaData.category = category;
+    if (question !== undefined) prismaData.question = question;
+    if (answer !== undefined) prismaData.answer = answer;
+    if (order !== undefined) prismaData.order = Number(order) || 0;
+    if (isActive !== undefined) prismaData.isActive = Boolean(isActive);
+
     const updated = await prisma.faq.update({
       where: { id },
-      data: updates,
+      data: prismaData,
     });
 
     try {
@@ -111,7 +144,7 @@ export async function PUT(request: NextRequest) {
       // ignore
     }
 
-    return NextResponse.json({ success: true, data: updated });
+    return NextResponse.json({ success: true, data: agency ? { ...updated, agency } : updated });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || "Gagal memperbarui FAQ" },

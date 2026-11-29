@@ -3,6 +3,7 @@
 import { DigitalService } from "@/types";
 import { X, ExternalLink, Building2, User, Folder, Calendar, Phone, Mail, Globe } from "lucide-react";
 import Badge from "@/components/ui/Badge";
+import ServiceLogo from "@/components/ui/ServiceLogo";
 import { useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -84,17 +85,25 @@ export default function ServiceModal({ service, isOpen, onClose }: ServiceModalP
             {/* Header */}
             <div className="px-6 pt-7 pb-5 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-start justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  <div className="mb-2">
-                    <Badge status={service.status} />
+                <div className="flex items-start gap-3.5 sm:gap-4 flex-1 min-w-0">
+                  <ServiceLogo
+                    src={service.logo}
+                    alt={service.name}
+                    category={service.category}
+                    size="lg"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="mb-2">
+                      <Badge status={service.status} />
+                    </div>
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-snug">
+                      {service.name}
+                    </h2>
+                    <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 flex items-center gap-1">
+                      <Building2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{service.agency}</span>
+                    </p>
                   </div>
-                  <h2 className="text-xl font-bold text-slate-900 dark:text-white leading-snug">
-                    {service.name}
-                  </h2>
-                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 flex items-center gap-1">
-                    <Building2 className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{service.agency}</span>
-                  </p>
                 </div>
                 <button
                   onClick={onClose}

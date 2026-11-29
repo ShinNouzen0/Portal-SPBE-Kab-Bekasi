@@ -2,8 +2,9 @@
 
 import { motion } from "framer-motion";
 import { DigitalService } from "@/types";
-import { Building2, Info, ExternalLink, Blocks } from "lucide-react";
+import { Building2, Info, ExternalLink } from "lucide-react";
 import Badge from "@/components/ui/Badge";
+import ServiceLogo from "@/components/ui/ServiceLogo";
 
 interface ServiceCardProps {
   service: DigitalService;
@@ -31,8 +32,13 @@ export default function ServiceCard({ service, onClick }: ServiceCardProps) {
 
       {/* Header */}
       <div className="flex items-start justify-between mb-3 sm:mb-5 relative z-10">
-        <div className="w-10 h-10 sm:w-14 sm:h-14 bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-slate-700 dark:to-slate-800 rounded-xl sm:rounded-2xl flex items-center justify-center border border-blue-100/80 dark:border-slate-600 shadow-sm group-hover:scale-110 group-hover:rotate-3 group-hover:shadow-md group-hover:shadow-blue-400/20 transition-all duration-400">
-          <Blocks className="w-5 h-5 sm:w-7 sm:h-7 text-blue-600 dark:text-blue-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors duration-300" />
+        <div className="group-hover:scale-105 group-hover:rotate-1 group-hover:shadow-md group-hover:shadow-blue-500/15 transition-all duration-300">
+          <ServiceLogo
+            src={service.logo}
+            alt={service.name}
+            category={service.category}
+            size="md"
+          />
         </div>
         <button
           onClick={() => onClick(service)}

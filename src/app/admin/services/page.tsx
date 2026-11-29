@@ -27,6 +27,7 @@ import { DigitalService } from "@/types";
 import { useServices, useCurrentAdmin } from "@/services/serviceStore";
 import ServiceFormModal from "@/components/admin/ServiceFormModal";
 import ConfirmDeleteModal from "@/components/admin/ConfirmDeleteModal";
+import ServiceLogo from "@/components/ui/ServiceLogo";
 import clsx from "clsx";
 
 export default function AdminServicesPage() {
@@ -560,26 +561,35 @@ export default function AdminServicesPage() {
 
                       {/* Nama & Deskripsi */}
                       <td className="py-3.5 px-4 font-medium text-slate-900 dark:text-white">
-                        <div className="space-y-0.5">
-                          <span className="font-bold text-sm block tracking-tight group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                            {srv.name}
-                          </span>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 max-w-md font-normal">
-                            {srv.description}
-                          </p>
-                          {srv.url && (
-                            <div className="pt-0.5">
-                              <a
-                                href={srv.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-[10px] text-blue-500 hover:underline inline-flex items-center gap-1 truncate max-w-[200px]"
-                              >
-                                <span>{srv.url.replace(/^https?:\/\//, "")}</span>
-                                <ExternalLink className="w-2.5 h-2.5" />
-                              </a>
-                            </div>
-                          )}
+                        <div className="flex items-start gap-3">
+                          <ServiceLogo
+                            src={srv.logo}
+                            alt={srv.name}
+                            category={srv.category}
+                            size="sm"
+                            className="mt-0.5 shrink-0"
+                          />
+                          <div className="space-y-0.5 min-w-0">
+                            <span className="font-bold text-sm block tracking-tight group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                              {srv.name}
+                            </span>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 max-w-md font-normal">
+                              {srv.description}
+                            </p>
+                            {srv.url && (
+                              <div className="pt-0.5">
+                                <a
+                                  href={srv.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[10px] text-blue-500 hover:underline inline-flex items-center gap-1 truncate max-w-[200px]"
+                                >
+                                  <span>{srv.url.replace(/^https?:\/\//, "")}</span>
+                                  <ExternalLink className="w-2.5 h-2.5" />
+                                </a>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
 

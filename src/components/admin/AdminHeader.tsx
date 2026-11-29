@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import clsx from "clsx";
-import { useSpbeData, useCurrentAdmin, useAuditLogs, getAdminInitials } from "@/services/serviceStore";
+import { useSpbeData, useCurrentAdmin, useAuditLogs, getAdminInitials, clearCurrentAdmin } from "@/services/serviceStore";
 
 interface AdminHeaderProps {
   onToggleMobileSidebar: () => void;
@@ -45,6 +45,7 @@ export default function AdminHeader({
   const [mounted, setMounted] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -63,9 +64,20 @@ export default function AdminHeader({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    router.push("/admin/login");
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+    } catch (e) {
+      console.warn("Logout error:", e);
+    }
+    clearCurrentAdmin();
+    // Complete hard navigation clears Next.js router cache and forces clean unauthenticated request
+    window.location.href = "/admin/login";
   };
 
   // Derive human breadcrumbs
@@ -343,10 +355,15 @@ export default function AdminHeader({
 
                   <button
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors"
+                    disabled={isLoggingOut}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors disabled:opacity-50"
                   >
-                    <LogOut className="w-4 h-4" />
-                    Keluar (Logout)
+                    {isLoggingOut ? (
+                      <div className="w-4 h-4 border-2 border-rose-500 border-t-transparent rounded-full animate-spin" />
+                    ) : (
+                      <LogOut className="w-4 h-4" />
+                    )}
+                    <span>{isLoggingOut ? "Mengeluarkan sesi..." : "Keluar (Logout)"}</span>
                   </button>
                 </motion.div>
               )}

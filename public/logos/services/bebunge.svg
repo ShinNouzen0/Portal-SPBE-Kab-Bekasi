@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="bebungeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.15"/>
+    </filter>
+  </defs>
+  <!-- Hexagon background -->
+  <polygon points="60,8 106,34 106,86 60,112 14,86 14,34" fill="url(#bebungeGrad)" filter="url(#shadow)"/>
+  <polygon points="60,14 100,37 100,83 60,106 20,83 20,37" fill="#FEF3C7" opacity="0.25"/>
+  <!-- Stylized Bee / Icon Motif -->
+  <circle cx="60" cy="50" r="16" fill="#1E293B"/>
+  <ellipse cx="60" cy="74" rx="18" ry="24" fill="#1E293B"/>
+  <!-- Stripes -->
+  <path d="M44 68 Q60 74 76 68" stroke="#FBBF24" stroke-width="4" stroke-linecap="round"/>
+  <path d="M43 78 Q60 84 77 78" stroke="#FBBF24" stroke-width="4" stroke-linecap="round"/>
+  <!-- Wings -->
+  <ellipse cx="40" cy="44" rx="12" ry="7" transform="rotate(-35 40 44)" fill="#FFFFFF" opacity="0.85"/>
+  <ellipse cx="80" cy="44" rx="12" ry="7" transform="rotate(35 80 44)" fill="#FFFFFF" opacity="0.85"/>
+  <!-- Antennae -->
+  <path d="M54 38 Q48 30 42 32" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <path d="M66 38 Q72 30 78 32" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <circle cx="42" cy="32" r="2" fill="#1E293B"/>
+  <circle cx="78" cy="32" r="2" fill="#1E293B"/>
+</svg>

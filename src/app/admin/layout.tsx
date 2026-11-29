@@ -6,7 +6,7 @@ import "@/app/globals.css";
 import AdminSidebar from "@/components/admin/AdminSidebar";
 import AdminHeader from "@/components/admin/AdminHeader";
 import { motion, AnimatePresence } from "framer-motion";
-import { useCurrentAdmin } from "@/services/serviceStore";
+import { useCurrentAdmin, isAuthenticatedAdmin } from "@/services/serviceStore";
 import { ShieldAlert, X } from "lucide-react";
 
 const SENSITIVE_OPD_ROUTES = [
@@ -17,6 +17,32 @@ const SENSITIVE_OPD_ROUTES = [
   "/admin/spbe",
   "/admin/applications",
 ];
+
+function AdminTopProgressBar() {
+  const pathname = usePathname();
+  const [isNavigating, setIsNavigating] = useState(false);
+
+  useEffect(() => {
+    setIsNavigating(true);
+    const timeout = setTimeout(() => setIsNavigating(false), 300);
+    return () => clearTimeout(timeout);
+  }, [pathname]);
+
+  return (
+    <AnimatePresence>
+      {isNavigating && (
+        <motion.div
+          key={pathname}
+          initial={{ scaleX: 0, opacity: 1, originX: 0 }}
+          animate={{ scaleX: 1, opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.28, ease: "easeOut" }}
+          className="fixed top-0 left-0 right-0 z-[9999] h-[2.5px] bg-gradient-to-r from-blue-600 via-cyan-400 to-indigo-500 shadow-[0_0_8px_rgba(56,189,248,0.8)] pointer-events-none"
+        />
+      )}
+    </AnimatePresence>
+  );
+}
 
 export default function AdminLayout({
   children,
@@ -43,8 +69,8 @@ export default function AdminLayout({
   useEffect(() => {
     if (!isMounted || isLoginPage) return;
 
-    // 1. Unauthenticated check
-    if (!isAuthenticated) {
+    // 1. Unauthenticated check - verify stored session as well to prevent accidental logout
+    if (!isAuthenticated && !isAuthenticatedAdmin()) {
       router.replace(`/admin/login?redirect=${encodeURIComponent(pathname)}`);
       return;
     }
@@ -59,20 +85,36 @@ export default function AdminLayout({
         `Akses Ditolak (RBAC): Rute "${pathname}" hanya dapat diakses oleh Super Administrator. Anda telah dialihkan otomatis ke Dashboard.`
       );
       router.replace("/admin?unauthorized=1");
+    } else if (isSuperAdmin && unauthorizedNotice) {
+      // Super admin must never have unauthorized notice
+      setUnauthorizedNotice(null);
     }
-  }, [pathname, isMounted, isAuthenticated, isSuperAdmin, isLoginPage, router]);
+  }, [pathname, isMounted, isAuthenticated, isSuperAdmin, isLoginPage, router, unauthorizedNotice]);
 
   // Handle URL query parameter ?unauthorized=1 from Edge Middleware or Guard
   useEffect(() => {
     if (typeof window !== "undefined") {
       const search = new URLSearchParams(window.location.search);
-      if (search.get("unauthorized") === "1" && !unauthorizedNotice) {
-        setUnauthorizedNotice(
-          "Akses Ditolak (RBAC): Anda mencoba mengakses area sensitif tanpa hak akses Super Admin. Sistem keamanan SPBE mengalihkan Anda secara otomatis."
-        );
+      if (search.get("unauthorized") === "1") {
+        if (!isSuperAdmin) {
+          if (!unauthorizedNotice) {
+            setUnauthorizedNotice(
+              "Akses Ditolak (RBAC): Anda mencoba mengakses area sensitif tanpa hak akses Super Admin. Sistem keamanan SPBE mengalihkan Anda secara otomatis."
+            );
+          }
+        } else {
+          // Explicitly clear notice for Super Admin
+          setUnauthorizedNotice(null);
+        }
+
+        // Clean up ?unauthorized=1 and ?blockedPath= from the browser URL address bar immediately
+        const newUrl = new URL(window.location.href);
+        newUrl.searchParams.delete("unauthorized");
+        newUrl.searchParams.delete("blockedPath");
+        window.history.replaceState({}, document.title, newUrl.pathname + (newUrl.search ? newUrl.search : ""));
       }
     }
-  }, [pathname, unauthorizedNotice]);
+  }, [pathname, unauthorizedNotice, isSuperAdmin]);
 
   // If on login page, render children cleanly without the admin shell
   if (isLoginPage) {
@@ -93,6 +135,9 @@ export default function AdminLayout({
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-start transition-colors duration-300 overflow-x-hidden max-w-full">
+      {/* Top Navigation Progress Indicator */}
+      <AdminTopProgressBar />
+
       {/* Admin Sidebar */}
       <AdminSidebar
         isCollapsed={isCollapsed}

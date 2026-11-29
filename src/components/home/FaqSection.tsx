@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   ChevronDown, 
@@ -14,15 +14,17 @@ import {
   Phone, 
   Mail, 
   Clock,
-  MessageCircle
+  MessageCircle,
+  Building2,
 } from "lucide-react";
 import clsx from "clsx";
-import { useFaqs, useSettings } from "@/services/serviceStore";
+import { useFaqs, useSettings, incrementFaqClick } from "@/services/serviceStore";
 
 export const faqCategories = [
-  { id: "semua", label: "Semua", icon: Layers },
+  { id: "dinas", label: "FAQ Dinas / OPD", icon: Building2 },
+  { id: "semua", label: "Semua Umum", icon: Layers },
   { id: "akun", label: "Akun & Akses", icon: UserCircle },
-  { id: "layanan", label: "Layanan", icon: FileText },
+  { id: "layanan", label: "Layanan Publik", icon: FileText },
   { id: "pengaduan", label: "Pengaduan", icon: MessageSquare },
   { id: "teknis", label: "Teknis", icon: Settings },
   { id: "lainnya", label: "Lainnya", icon: HelpCircle },
@@ -33,21 +35,59 @@ export default function FaqSection() {
   const { settings } = useSettings();
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const [selectedCategory, setSelectedCategory] = useState("semua");
+  const [selectedOpd, setSelectedOpd] = useState("semua");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const toggleFaq = (index: number) => {
-    setOpenIndex(openIndex === index ? null : index);
-  };
+  // Listen to cross-component category selection (e.g. from service catalog shortcut)
+  useEffect(() => {
+    const handleSelectCategory = (e: any) => {
+      if (e.detail) {
+        setSelectedCategory(e.detail);
+        setOpenIndex(0);
+        const faqSection = document.getElementById("faq");
+        if (faqSection) {
+          faqSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+    };
+    window.addEventListener("select-faq-category", handleSelectCategory);
+    return () => window.removeEventListener("select-faq-category", handleSelectCategory);
+  }, []);
 
   const activeFaqs = faqs.filter((f) => f.isActive !== false);
 
   const filteredFaqs = activeFaqs.filter((faq) => {
-    const matchesCategory = selectedCategory === "semua" || faq.category === selectedCategory;
-    const matchesSearch = searchQuery === "" || 
-      faq.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      faq.answer.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
+    // When "semua" is selected, only display general/public FAQs without mixing in OPD-specific FAQs
+    const matchesCategory =
+      selectedCategory === "semua"
+        ? faq.category !== "dinas"
+        : faq.category === selectedCategory;
+
+    const matchesOpd =
+      selectedCategory !== "dinas" ||
+      selectedOpd === "semua" ||
+      faq.agency === selectedOpd ||
+      (selectedOpd === "Badan Pendapatan Daerah" && (faq.agency === "Bapenda" || (faq.agency || "").toLowerCase().includes("pendapatan") || (faq.agency || "").toLowerCase().includes("bapenda"))) ||
+      (selectedOpd === "Dinas Kependudukan dan Pencatatan Sipil" && (faq.agency === "Disdukcapil" || (faq.agency || "").toLowerCase().includes("dukcapil"))) ||
+      (selectedOpd === "Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu" && (faq.agency === "DPMPTSP" || (faq.agency || "").toLowerCase().includes("penanaman modal") || (faq.agency || "").toLowerCase().includes("dpmptsp"))) ||
+      (selectedOpd === "Dinas Kesehatan" && (faq.agency === "Dinkes" || (faq.agency || "").toLowerCase().includes("kesehatan") || (faq.agency || "").toLowerCase().includes("dinkes"))) ||
+      (selectedOpd === "Diskominfosantik" && (!faq.agency || faq.agency === "Diskominfosantik" || (faq.agency || "").toLowerCase().includes("kominfo")));
+    const q = (searchQuery || "").toLowerCase().trim();
+    const matchesSearch =
+      q === "" ||
+      (faq.question || "").toLowerCase().includes(q) ||
+      (faq.answer || "").toLowerCase().includes(q) ||
+      (faq.agency && faq.agency.toLowerCase().includes(q));
+    return matchesCategory && matchesOpd && matchesSearch;
   });
+
+  const toggleFaq = (index: number) => {
+    const isOpening = openIndex !== index;
+    setOpenIndex(isOpening ? index : null);
+    if (isOpening && filteredFaqs[index]) {
+      incrementFaqClick(filteredFaqs[index].id);
+    }
+  };
 
   return (
     <section id="faq" className="py-20 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 scroll-mt-16">
@@ -92,6 +132,7 @@ export default function FaqSection() {
             </div>
             <input
               type="text"
+              suppressHydrationWarning
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setOpenIndex(null); }}
               placeholder='Cari pertanyaan, misalnya "buat akun", "login", "pengaduan"...'
@@ -104,26 +145,90 @@ export default function FaqSection() {
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex overflow-x-auto gap-3 mb-10 pb-1 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: 'none' }}>
+        <div className="flex overflow-x-auto gap-3 mb-6 pb-1 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]" suppressHydrationWarning>
           {faqCategories.map((cat) => {
             const Icon = cat.icon;
+            const isCatSelected = selectedCategory === cat.id;
             return (
               <button
                 key={cat.id}
-                onClick={() => { setSelectedCategory(cat.id); setOpenIndex(null); }}
+                onClick={() => {
+                  setSelectedCategory(cat.id);
+                  setOpenIndex(null);
+                }}
                 className={clsx(
                   "flex flex-col items-center gap-2 px-5 py-3 rounded-xl text-xs font-semibold transition-all shrink-0 min-w-[80px]",
-                  selectedCategory === cat.id
-                    ? "bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30"
+                  isCatSelected
+                    ? "bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 shadow-xs"
                     : "bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-slate-600"
                 )}
               >
-                <Icon className="w-5 h-5" />
-                {cat.label}
+                <div className="flex items-center gap-1">
+                  <Icon className="w-5 h-5" />
+                  {cat.id === "dinas" && (
+                    <ChevronDown className={clsx("w-3.5 h-3.5 transition-transform", isCatSelected && "rotate-180 text-blue-600 dark:text-blue-400")} />
+                  )}
+                </div>
+                <span>{cat.label}</span>
               </button>
             );
           })}
         </div>
+
+        {/* OPD Sub-Filter Dropdown Selector */}
+        <AnimatePresence>
+          {selectedCategory === "dinas" && (
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={{ duration: 0.2 }}
+              className="mb-8 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-blue-50/90 dark:from-slate-800/90 dark:via-indigo-950/40 dark:to-slate-800/90 border border-blue-200/80 dark:border-blue-900/60 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-600/10 dark:bg-blue-400/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <span>Pilih Perangkat Daerah (OPD)</span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">
+                      {filteredFaqs.length} Topik
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Pilih dinas atau badan terkait untuk melihat FAQ spesifik instansi
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <label htmlFor="faq-opd-select" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Instansi:
+                </label>
+                <div className="relative">
+                  <select
+                    id="faq-opd-select"
+                    value={selectedOpd}
+                    onChange={(e) => {
+                      setSelectedOpd(e.target.value);
+                      setOpenIndex(null);
+                    }}
+                    className="appearance-none pl-3.5 pr-8 py-2 text-xs font-bold rounded-xl bg-white dark:bg-slate-900 border border-blue-300 dark:border-blue-700 text-slate-800 dark:text-slate-100 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                  >
+                    <option value="semua">Semua Perangkat Daerah ({activeFaqs.filter(f => f.category === "dinas").length})</option>
+                    <option value="Badan Pendapatan Daerah">Badan Pendapatan Daerah (Bapenda)</option>
+                    <option value="Dinas Kependudukan dan Pencatatan Sipil">Dinas Kependudukan & Catatan Sipil (Disdukcapil)</option>
+                    <option value="Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu">Dinas Penanaman Modal & PTSP (DPMPTSP)</option>
+                    <option value="Dinas Kesehatan">Dinas Kesehatan (Dinkes)</option>
+                    <option value="Diskominfosantik">Diskominfosantik (Kominfo)</option>
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* FAQ Section Header */}
         <div className="mb-5">
@@ -155,19 +260,29 @@ export default function FaqSection() {
                     onClick={() => toggleFaq(index)}
                     className="w-full flex items-center justify-between p-4 md:p-5 text-left group/btn"
                   >
-                    <span className="font-medium text-slate-800 dark:text-slate-100 pr-4 group-hover/btn:text-blue-600 dark:group-hover/btn:text-blue-400 transition-colors duration-200">
-                      {faq.question}
-                    </span>
-                    <motion.div
-                      animate={{ rotate: openIndex === index ? 180 : 0 }}
-                      transition={{ duration: 0.3, ease: "easeInOut" }}
-                      className={clsx(
-                        "shrink-0 transition-colors duration-200",
-                        openIndex === index ? "text-blue-600 dark:text-blue-400" : "text-slate-400"
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 flex-1 pr-4">
+                      <span className="font-medium text-slate-800 dark:text-slate-100 group-hover/btn:text-blue-600 dark:group-hover/btn:text-blue-400 transition-colors duration-200">
+                        {faq.question}
+                      </span>
+                      {faq.category === "dinas" && (
+                        <span className="inline-flex items-center gap-1 w-fit px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80 shrink-0">
+                          <Building2 className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                          {faq.agency || "Layanan Dinas"}
+                        </span>
                       )}
-                    >
-                      <ChevronDown className="w-5 h-5" />
-                    </motion.div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <motion.div
+                        animate={{ rotate: openIndex === index ? 180 : 0 }}
+                        transition={{ duration: 0.3, ease: "easeInOut" }}
+                        className={clsx(
+                          "transition-colors duration-200",
+                          openIndex === index ? "text-blue-600 dark:text-blue-400" : "text-slate-400"
+                        )}
+                      >
+                        <ChevronDown className="w-5 h-5" />
+                      </motion.div>
+                    </div>
                   </button>
 
                   <AnimatePresence initial={false}>
@@ -213,6 +328,7 @@ export default function FaqSection() {
           
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <a 
+              suppressHydrationWarning
               href={`https://api.whatsapp.com/send/?phone=${(settings.contactPhone || "6281313131967").replace(/[^0-9]/g, "")}&text=Helpdesk+TIK+SPBE&type=phone_number&app_absent=0`}
               target="_blank"
               rel="noopener noreferrer"
@@ -223,11 +339,12 @@ export default function FaqSection() {
               </div>
               <div>
                 <div className="font-semibold text-sm text-slate-900 dark:text-white">Hubungi Kami</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">{settings.contactPhone || "via WhatsApp"}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400" suppressHydrationWarning>{settings.contactPhone || "via WhatsApp"}</div>
               </div>
             </a>
             
             <a 
+              suppressHydrationWarning
               href={`mailto:${settings.contactEmail || "spbe@bekasikab.go.id"}`}
               className="flex items-center gap-4 p-4 rounded-xl bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-500/40 transition-colors group"
             >
@@ -236,7 +353,7 @@ export default function FaqSection() {
               </div>
               <div>
                 <div className="font-semibold text-sm text-slate-900 dark:text-white">Kirim Email</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">{settings.contactEmail || "spbe@bekasikab.go.id"}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400" suppressHydrationWarning>{settings.contactEmail || "spbe@bekasikab.go.id"}</div>
               </div>
             </a>
             

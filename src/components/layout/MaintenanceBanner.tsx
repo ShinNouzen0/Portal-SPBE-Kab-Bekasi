@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertTriangle, Phone, Mail, X, ShieldAlert } from "lucide-react";
 import { useSettings } from "@/services/serviceStore";
@@ -8,8 +8,13 @@ import { useSettings } from "@/services/serviceStore";
 export default function MaintenanceBanner() {
   const { settings } = useSettings();
   const [dismissed, setDismissed] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
-  if (!settings.maintenanceMode || dismissed) {
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted || !settings.maintenanceMode || dismissed) {
     return null;
   }
 

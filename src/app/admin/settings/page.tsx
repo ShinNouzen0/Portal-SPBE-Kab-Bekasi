@@ -58,12 +58,6 @@ export default function AdminSettingsPage() {
   const { currentAdmin, isSuperAdmin } = useCurrentAdmin();
   const { settings, updateSettings, resetSettingsToDefault } = useSettings();
 
-  useEffect(() => {
-    if (!isSuperAdmin) {
-      router.replace("/admin?unauthorized=1");
-    }
-  }, [isSuperAdmin, router]);
-
   const { services, resetServicesToDefault } = useServices();
   const { users, addUser, updateUser, toggleUserStatus, deleteUser, resetUsersToDefault } = useAdminUsers();
   const { opdList } = useOpdList();

@@ -15,6 +15,7 @@ import {
   AlertCircle,
   ArrowLeft,
   KeyRound,
+  RefreshCw,
 } from "lucide-react";
 import {
   saveCurrentAdmin,
@@ -32,6 +33,23 @@ export default function AdminLoginPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  // Captcha verification state
+  const [captchaCode, setCaptchaCode] = useState("");
+  const [captchaInput, setCaptchaInput] = useState("");
+
+  const generateCaptcha = () => {
+    const chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    let code = "";
+    for (let i = 0; i < 5; i++) {
+      code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setCaptchaCode(code);
+  };
+
+  useEffect(() => {
+    generateCaptcha();
+  }, []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
@@ -40,6 +58,14 @@ export default function AdminLoginPage() {
     const cleanId = identifier.trim();
     if (!cleanId || !password) {
       setErrorMsg("Mohon lengkapi username/email dan kata sandi Anda.");
+      return;
+    }
+
+    // Validate Captcha
+    if (!captchaInput.trim() || captchaInput.trim().toUpperCase() !== captchaCode.toUpperCase()) {
+      setErrorMsg("Kode verifikasi Captcha tidak sesuai. Silakan masukkan kode yang tertera pada kotak.");
+      generateCaptcha();
+      setCaptchaInput("");
       return;
     }
 
@@ -56,6 +82,8 @@ export default function AdminLoginPage() {
 
       if (!response.ok || !data.success) {
         setIsLoading(false);
+        generateCaptcha();
+        setCaptchaInput("");
         setErrorMsg(
           data.message ||
             "Autentikasi gagal. Silakan periksa kembali kredensial Anda."
@@ -71,7 +99,7 @@ export default function AdminLoginPage() {
         role: data.user.role,
         agency: data.user.agency || data.user.name,
       };
-      saveCurrentAdmin(activeAdmin, rememberMe);
+      saveCurrentAdmin(activeAdmin, rememberMe, data.token);
 
       // Log real audit action
       addAuditLog({
@@ -95,6 +123,8 @@ export default function AdminLoginPage() {
       }, 700);
     } catch {
       setIsLoading(false);
+      generateCaptcha();
+      setCaptchaInput("");
       setErrorMsg("Gagal terhubung ke server autentikasi. Silakan periksa koneksi Anda.");
     }
   };
@@ -255,6 +285,54 @@ export default function AdminLoginPage() {
                     <Eye className="w-4 h-4" />
                   )}
                 </button>
+              </div>
+            </div>
+
+            {/* Captcha Security Verification */}
+            <div>
+              <label
+                htmlFor="captcha"
+                className="block text-xs font-medium text-slate-300 mb-1.5"
+              >
+                Verifikasi Keamanan (Captcha)
+              </label>
+              <div className="flex items-center gap-2">
+                {/* Visual Captcha Box with subtle noise & distortion */}
+                <div className="relative flex items-center justify-center px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 select-none overflow-hidden h-11 w-36 shadow-inner shrink-0">
+                  <div className="absolute inset-0 opacity-25 pointer-events-none bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:6px_6px]" />
+                  <svg
+                    className="absolute inset-0 w-full h-full opacity-40 pointer-events-none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <line x1="0" y1="32" x2="144" y2="8" stroke="#38bdf8" strokeWidth="1.5" />
+                    <line x1="8" y1="5" x2="136" y2="38" stroke="#818cf8" strokeWidth="1.5" />
+                    <line x1="20" y1="40" x2="120" y2="2" stroke="#34d399" strokeWidth="1" strokeDasharray="3 3" />
+                  </svg>
+                  <span className="font-mono text-base font-extrabold tracking-[0.28em] text-cyan-300 drop-shadow-[0_2px_4px_rgba(6,182,212,0.5)]">
+                    {captchaCode}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={generateCaptcha}
+                  title="Ganti kode Captcha"
+                  className="h-11 w-11 flex items-center justify-center rounded-xl bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-white hover:bg-slate-700/80 transition-colors shrink-0 active:scale-95"
+                  aria-label="Refresh Captcha"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </button>
+
+                <input
+                  id="captcha"
+                  type="text"
+                  value={captchaInput}
+                  onChange={(e) => setCaptchaInput(e.target.value.toUpperCase())}
+                  placeholder="Kode 5 digit"
+                  maxLength={6}
+                  className="flex-1 h-11 px-3.5 rounded-xl bg-slate-800/90 border border-slate-700/80 text-white font-mono uppercase tracking-wider placeholder:text-slate-500 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all"
+                  required
+                />
               </div>
             </div>
 

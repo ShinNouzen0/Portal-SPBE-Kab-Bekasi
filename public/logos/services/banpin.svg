@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="banpinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.2"/>
+    </filter>
+  </defs>
+  <!-- Rounded Rect container -->
+  <rect x="14" y="14" width="92" height="92" rx="24" fill="url(#banpinGrad)" filter="url(#shadow)"/>
+  <!-- Graduation Cap -->
+  <polygon points="60,34 94,48 60,62 26,48" fill="#FFFFFF"/>
+  <path d="M40 54 V70 C40 76, 80 76, 80 70 V54" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Tassel -->
+  <path d="M84 48 L88 64" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="88" cy="65" r="2.5" fill="#F59E0B"/>
+  <!-- Book / Award base -->
+  <rect x="42" y="78" width="36" height="6" rx="3" fill="#F59E0B"/>
+</svg>

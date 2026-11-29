@@ -24,6 +24,8 @@ import {
   Activity,
   Calendar,
   Sparkles,
+  HelpCircle,
+  Eye,
 } from "lucide-react";
 import AdminStatCard from "@/components/admin/AdminStatCard";
 import {
@@ -32,6 +34,7 @@ import {
   useOpdList,
   useSpbeData,
   useCurrentAdmin,
+  useFaqs,
 } from "@/services/serviceStore";
 import {
   AreaChart,
@@ -61,7 +64,23 @@ export default function AdminDashboardPage() {
   const { opdList } = useOpdList();
   const { latestSpbe, previousSpbe } = useSpbeData();
   const { currentAdmin } = useCurrentAdmin();
+  const { faqs } = useFaqs();
   const isSuperAdmin = currentAdmin.role === "Super Admin";
+
+  const totalFaqViews = useMemo(() => {
+    return faqs.reduce((acc, f) => acc + (f.views || 0), 0);
+  }, [faqs]);
+
+  const dinasFaqViews = useMemo(() => {
+    return faqs
+      .filter((f) => f.category === "dinas")
+      .reduce((acc, f) => acc + (f.views || 0), 0);
+  }, [faqs]);
+
+  const topFaq = useMemo(() => {
+    if (!faqs || faqs.length === 0) return null;
+    return [...faqs].sort((a, b) => (b.views || 0) - (a.views || 0))[0];
+  }, [faqs]);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [trafficFilter, setTrafficFilter] = useState("7hari");
@@ -197,12 +216,12 @@ export default function AdminDashboardPage() {
         />
 
         <AdminStatCard
-          title="Kunjungan Portal"
-          value="0"
-          subtitle="0 sesi tercatat (Data real-time)"
-          change="Sistem Siap Catat"
+          title="Interaksi FAQ & Bantuan"
+          value={totalFaqViews}
+          subtitle={`${dinasFaqViews} pembacaan FAQ dinas`}
+          change={`${faqs.length} Topik Bantuan`}
           isPositive={true}
-          icon={Users}
+          icon={HelpCircle}
           gradient="emerald"
         />
 
@@ -225,6 +244,33 @@ export default function AdminDashboardPage() {
           icon={Award}
           gradient="amber"
         />
+      </div>
+
+      {/* FAQ Engagement Live Highlight Widget */}
+      <div className="rounded-2xl bg-gradient-to-r from-blue-900/30 via-indigo-900/20 to-slate-900 border border-blue-500/20 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-400/30 text-blue-400 flex items-center justify-center shrink-0">
+            <HelpCircle className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h4 className="text-sm font-bold text-white">Monitoring Interaksi FAQ Layanan</h4>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                Live Counting
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 mt-0.5">
+              Total <strong className="text-white">{totalFaqViews}x</strong> FAQ dibaca warga & OPD. Topik terpopuler: &quot;{topFaq ? (topFaq.question.length > 55 ? topFaq.question.slice(0, 55) + "..." : topFaq.question) : "-"}&quot; ({topFaq?.views || 0}x dibaca).
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/admin/faq"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-all shadow-sm shrink-0 w-fit active:scale-95"
+        >
+          <span>Buka Analitik FAQ</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </Link>
       </div>
 
       {/* Middle Section: Traffic Chart & Category Breakdown */}

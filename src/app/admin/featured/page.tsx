@@ -23,6 +23,7 @@ import {
 import { useServices, useOpdList, useCurrentAdmin } from "@/services/serviceStore";
 import { DigitalService } from "@/types";
 import Badge from "@/components/ui/Badge";
+import ServiceLogo from "@/components/ui/ServiceLogo";
 import clsx from "clsx";
 
 export default function AdminFeaturedServicesPage() {
@@ -30,13 +31,6 @@ export default function AdminFeaturedServicesPage() {
   const { services, toggleFeatured } = useServices();
   const { opdList } = useOpdList();
   const { isSuperAdmin, currentAdmin } = useCurrentAdmin();
-
-  // Automatic RBAC redirect for non-superadmin
-  useEffect(() => {
-    if (!isSuperAdmin) {
-      router.replace("/admin?unauthorized=1");
-    }
-  }, [isSuperAdmin, router]);
 
   // Simple filter states
   const [searchQuery, setSearchQuery] = useState("");
@@ -356,16 +350,13 @@ export default function AdminFeaturedServicesPage() {
 
                   {/* Title & Agency */}
                   <div className="flex items-start gap-3 mb-2">
-                    <div
-                      className={clsx(
-                        "w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-xs",
-                        isFeatured
-                          ? "bg-gradient-to-br from-emerald-50 to-teal-100 dark:from-emerald-950/50 dark:to-teal-900/40 border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400"
-                          : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"
-                      )}
-                    >
-                      <Blocks className="w-5 h-5" />
-                    </div>
+                    <ServiceLogo
+                      src={srv.logo}
+                      alt={srv.name}
+                      category={srv.category}
+                      size="md"
+                      className="shrink-0"
+                    />
 
                     <div className="min-w-0 flex-1">
                       <h3

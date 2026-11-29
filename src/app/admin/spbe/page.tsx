@@ -90,13 +90,6 @@ const DOMAIN_NAMES = [
 export default function AdminSpbePage() {
   const router = useRouter();
   const { isSuperAdmin, currentAdmin } = useCurrentAdmin();
-
-  // Automatic RBAC redirect for non-superadmin
-  useEffect(() => {
-    if (!isSuperAdmin) {
-      router.replace("/admin?unauthorized=1");
-    }
-  }, [isSuperAdmin, router]);
   const {
     spbeData,
     latestSpbe,

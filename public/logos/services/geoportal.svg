@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="geoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.15"/>
+    </filter>
+  </defs>
+  <!-- Rounded Rect container -->
+  <rect x="14" y="14" width="92" height="92" rx="24" fill="url(#geoGrad)" filter="url(#shadow)"/>
+  <!-- Map Grid Lines -->
+  <circle cx="60" cy="60" r="32" fill="none" stroke="#FFFFFF" stroke-width="2" opacity="0.4"/>
+  <ellipse cx="60" cy="60" rx="16" ry="32" fill="none" stroke="#FFFFFF" stroke-width="1.8" opacity="0.4"/>
+  <line x1="28" y1="60" x2="92" y2="60" stroke="#FFFFFF" stroke-width="1.8" opacity="0.4"/>
+  <!-- Pin location -->
+  <path d="M60 34 C52 34, 46 40, 46 48 C46 58, 60 74, 60 74 C60 74, 74 58, 74 48 C74 40, 68 34, 60 34 Z" fill="#EF4444"/>
+  <circle cx="60" cy="47" r="4.5" fill="#FFFFFF"/>
+</svg>

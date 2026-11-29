@@ -14,11 +14,13 @@ export interface OpdItem {
 
 export interface FaqItem {
   id: string;
-  category: "akun" | "layanan" | "pengaduan" | "teknis" | "lainnya" | string;
+  category: "akun" | "layanan" | "pengaduan" | "teknis" | "lainnya" | "dinas" | string;
+  agency?: string;
   question: string;
   answer: string;
   order: number;
   isActive: boolean;
+  views?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -331,74 +333,205 @@ export const DEFAULT_FAQS: FaqItem[] = [
   {
     id: "faq-1",
     category: "akun",
+    agency: "Diskominfosantik",
     question: "Apa itu Portal SPBE Kabupaten Bekasi?",
     answer:
       "Portal SPBE (Sistem Pemerintahan Berbasis Elektronik) adalah gerbang utama yang mengintegrasikan seluruh aplikasi dan layanan digital dari berbagai instansi (OPD) di lingkup Pemerintah Kabupaten Bekasi. Warga dapat menemukan semua layanan dari satu tempat terpusat.",
     order: 1,
     isActive: true,
+    views: 142,
   },
   {
     id: "faq-2",
     category: "akun",
+    agency: "Diskominfosantik",
     question: "Apakah saya harus membuat akun untuk menggunakan layanan?",
     answer:
       "Untuk mengakses informasi dasar, Anda tidak perlu membuat akun. Namun, untuk mengajukan permohonan spesifik atau menggunakan layanan administrasi (seperti Banpin, Pajak Daerah, dll), Anda mungkin diarahkan untuk masuk atau mendaftar di masing-masing aplikasi tersebut.",
     order: 2,
     isActive: true,
+    views: 98,
   },
   {
     id: "faq-3",
     category: "pengaduan",
+    agency: "Diskominfosantik",
     question: "Aplikasi apa yang harus saya gunakan untuk pengaduan?",
     answer:
       "Untuk pengaduan, Anda dapat menggunakan aplikasi Bebunge (Bekasi Nyambung Bae) atau SP4N Lapor yang tersedia di portal ini. Layanan tersebut memfasilitasi komunikasi dua arah antara masyarakat dan pemerintah daerah.",
     order: 3,
     isActive: true,
+    views: 86,
   },
   {
     id: "faq-4",
     category: "teknis",
+    agency: "Diskominfosantik",
     question: "Bagaimana jika link layanan tidak bisa diakses atau error?",
     answer:
       "Jika Anda menemukan link layanan yang rusak, sedang dalam perbaikan, atau mengalami kendala teknis, Anda dapat melaporkannya melalui kanal pengaduan resmi atau langsung menghubungi tim Diskominfosantik Kabupaten Bekasi.",
     order: 4,
     isActive: true,
+    views: 64,
   },
   {
     id: "faq-5",
     category: "layanan",
+    agency: "Diskominfosantik",
     question: "Ke mana saya bisa menghubungi jika masih mengalami kendala?",
     answer:
       "Anda dapat menghubungi Call Center 112 (bebas pulsa) atau mengirim email ke helpdesk@bekasikab.go.id. Layanan helpdesk tersedia pada hari kerja Senin-Jumat pukul 08.00-16.00 WIB.",
     order: 5,
     isActive: true,
+    views: 112,
   },
   {
     id: "faq-6",
     category: "layanan",
+    agency: "Diskominfosantik",
     question: "Apakah layanan di portal ini dipungut biaya?",
     answer:
       "Sebagian besar layanan administrasi dan publik yang disediakan oleh Pemerintah Kabupaten Bekasi bersifat gratis. Jika ada layanan yang memerlukan biaya (seperti retribusi atau pajak), hal itu akan dijelaskan secara transparan di dalam sistem layanan terkait.",
     order: 6,
     isActive: true,
+    views: 125,
   },
   {
     id: "faq-7",
     category: "teknis",
+    agency: "Diskominfosantik",
     question: "Bagaimana cara mengakses layanan digital dari perangkat seluler?",
     answer:
       "Seluruh layanan di portal SPBE dapat diakses melalui browser di perangkat seluler (smartphone/tablet). Beberapa layanan juga menyediakan aplikasi mobile yang dapat diunduh melalui Google Play Store atau Apple App Store.",
     order: 7,
     isActive: true,
+    views: 73,
   },
   {
     id: "faq-8",
     category: "lainnya",
+    agency: "Diskominfosantik",
     question: "Apakah data pribadi saya aman di portal ini?",
     answer:
       "Pemerintah Kabupaten Bekasi berkomitmen menjaga keamanan data pribadi pengguna sesuai dengan Undang-Undang Perlindungan Data Pribadi (UU PDP). Setiap layanan menerapkan enkripsi dan standar keamanan yang berlaku.",
     order: 8,
     isActive: true,
+    views: 91,
+  },
+  // FAQ Layanan Dinas / OPD - Bapenda
+  {
+    id: "faq-bapenda-1",
+    category: "dinas",
+    agency: "Badan Pendapatan Daerah",
+    question: "Bagaimana cara memeriksa tagihan dan membayar PBB-P2 secara daring melalui e-PBB Bekasi?",
+    answer:
+      "Wajib pajak dapat mengakses menu Layanan di portal SPBE dan memilih layanan 'e-PBB Bekasi' atau langsung ke portal resmi Bapenda. Masukkan Nomor Objek Pajak (NOP) untuk melihat rincian ketetapan dan tunggakan PBB, lalu selesaikan pembayaran melalui Virtual Account Bank bjb, QRIS, e-commerce, maupun gerai ritel modern terdekat.",
+    order: 9,
+    isActive: true,
+    views: 145,
+  },
+  {
+    id: "faq-bapenda-2",
+    category: "dinas",
+    agency: "Badan Pendapatan Daerah",
+    question: "Bagaimana mekanisme pelaporan SPTPD online bagi pelaku usaha restoran, hotel, dan hiburan di Kabupaten Bekasi?",
+    answer:
+      "Pelaku usaha dapat memanfaatkan aplikasi e-SPTPD Bapenda Kabupaten Bekasi. Masuk menggunakan akun NPWPD terdaftar, isi formulir omzet penjualan bulanan pada masa pajak berjalan, lalu unggah rekapitulasi data transaksi untuk mencetak kode bayar (billing code) otomatis.",
+    order: 10,
+    isActive: true,
+    views: 92,
+  },
+  // FAQ Layanan Dinas / OPD - Disdukcapil
+  {
+    id: "faq-disdukcapil-1",
+    category: "dinas",
+    agency: "Dinas Kependudukan dan Pencatatan Sipil",
+    question: "Bagaimana alur aktivasi Identitas Kependudukan Digital (IKD) bagi warga Kabupaten Bekasi?",
+    answer:
+      "Warga cukup mengunduh aplikasi IKD Kemendagri melalui Play Store/App Store, memasukkan NIK, email aktif, dan nomor telepon, lalu melakukan pemindaian wajah. Tahap akhir adalah verifikasi QR code di loket Disdukcapil atau kantor Kecamatan terdekat agar KTP digital resmi tersimpan di ponsel.",
+    order: 11,
+    isActive: true,
+    views: 188,
+  },
+  {
+    id: "faq-disdukcapil-2",
+    category: "dinas",
+    agency: "Dinas Kependudukan dan Pencatatan Sipil",
+    question: "Bagaimana pengajuan penerbitan Akta Kelahiran atau Kartu Identitas Anak (KIA) secara online?",
+    answer:
+      "Pengajuan dokumen kependudukan seperti akta kelahiran dan KIA dapat dilakukan secara mandiri melalui aplikasi Silat / Simpadu Disdukcapil. Pemohon mengunggah berkas persyaratan (Surat Kelahiran, Buku Nikah, Kartu Keluarga). Dokumen yang telah disahkan secara TTE akan dikirimkan dalam format PDF berstandar nasional langsung ke email warga.",
+    order: 12,
+    isActive: true,
+    views: 164,
+  },
+  // FAQ Layanan Dinas / OPD - DPMPTSP
+  {
+    id: "faq-dpmptsp-1",
+    category: "dinas",
+    agency: "Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu",
+    question: "Bagaimana alur pengajuan Persetujuan Bangunan Gedung (PBG) dan SLF melalui SIMBG?",
+    answer:
+      "Pemohon mengajukan berkas melalui sistem SIMBG DPMPTSP Kabupaten Bekasi dengan melampirkan kelengkapan dokumen arsitektur, perhitungan konstruksi struktur, dan gambar teknis bangunan. Tim Profesi Ahli (TPA) akan melakukan sidang penilaian teknis sebelum Surat Ketetapan Retribusi Daerah (SKRD) dan dokumen PBG diterbitkan secara elektronik.",
+    order: 13,
+    isActive: true,
+    views: 118,
+  },
+  {
+    id: "faq-dpmptsp-2",
+    category: "dinas",
+    agency: "Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu",
+    question: "Apakah penerbitan Nomor Induk Berusaha (NIB) bagi pelaku UMKM di Kabupaten Bekasi dipungut biaya?",
+    answer:
+      "Penerbitan Nomor Induk Berusaha (NIB) berbasis risiko melalui OSS RBA adalah 100% GRATIS (bebas biaya) untuk semua jenis usaha skala Mikro dan Kecil (UMKM). Pendampingan input data dan konsultasi OSS juga disediakan setiap hari kerja di loket Mal Pelayanan Publik (MPP) Kabupaten Bekasi.",
+    order: 14,
+    isActive: true,
+    views: 105,
+  },
+  // FAQ Layanan Dinas / OPD - Dinkes
+  {
+    id: "faq-dinkes-1",
+    category: "dinas",
+    agency: "Dinas Kesehatan",
+    question: "Bagaimana cara mengambil antrean online Puskesmas dan faskes tingkat pertama di Kabupaten Bekasi?",
+    answer:
+      "Warga dapat memanfaatkan aplikasi Mobile JKN BPJS atau sistem antrean faskes online Dinas Kesehatan Kabupaten Bekasi. Pilih fasilitas kesehatan terdaftar, tentukan poli dokter spesialis/umum serta jam kedatangan untuk mendapatkan nomor antrean digital secara instan.",
+    order: 15,
+    isActive: true,
+    views: 156,
+  },
+  {
+    id: "faq-dinkes-2",
+    category: "dinas",
+    agency: "Dinas Kesehatan",
+    question: "Apa syarat dan alur pengajuan Jaminan Pelayanan Kesehatan Daerah (Jamkesda) bagi warga prasejahtera?",
+    answer:
+      "Syarat dokumen mencakup KTP dan KK asli Kabupaten Bekasi, surat rujukan fasilitas kesehatan tingkat pertama, serta Surat Keterangan Tidak Mampu (SKTM) dari desa/kelurahan yang divalidasi Dinas Sosial. Berkas diajukan ke loket Jamkesda Dinkes untuk penerbitan surat jaminan penjaminan biaya rawat inap di RSUD mitra.",
+    order: 16,
+    isActive: true,
+    views: 112,
+  },
+  // FAQ Layanan Dinas / OPD - Diskominfosantik
+  {
+    id: "faq-kominfo-1",
+    category: "dinas",
+    agency: "Diskominfosantik",
+    question: "Bagaimana mekanisme Perangkat Daerah (OPD) mengajukan integrasi aplikasi ke Portal SPBE & SPLP?",
+    answer:
+      "Perangkat Daerah (OPD) dapat mengajukan surat permohonan integrasi SPBE ke Diskominfosantik Kabupaten Bekasi dengan menyertakan arsitektur sistem, data flow, dan spesifikasi REST API/SPLP untuk dilakukan pengujian standarisasi interoperabilitas data dan audit keamanan siber.",
+    order: 17,
+    isActive: true,
+    views: 94,
+  },
+  {
+    id: "faq-kominfo-2",
+    category: "dinas",
+    agency: "Diskominfosantik",
+    question: "Bagaimana SOP pelaporan dan penanganan insiden keamanan siber melalui BekasiKab-CSIRT?",
+    answer:
+      "Jika sistem digital OPD terindikasi mengalami defacement, serangan DDoS, kebocoran basis data, atau insiden malware, PIC instansi wajib segera melaporkannya ke tim Computer Security Incident Response Team (BekasiKab-CSIRT) melalui email csirt@bekasikab.go.id atau call center siaga untuk tindakan mitigasi dan penanggulangan darurat.",
+    order: 18,
+    isActive: true,
+    views: 82,
   },
 ];
 

@@ -54,10 +54,10 @@ Aplikasi ini dirancang sebagai solusi satu pintu (*single point of access*) bagi
 │   │   ├── layout.tsx      # Root layout & providers
 │   │   └── page.tsx        # Halaman portal beranda publik
 │   ├── components/
-│   │   ├── admin/          # Komponen UI dasbor admin (Header, Sidebar, Modals, Forms)
+│   │   ├── admin/          # Komponen UI dasbor admin (Header, Sidebar, Modals, Forms, FAQ Form)
 │   │   ├── home/           # Komponen beranda publik (ServiceCard, Filter, FAQ, SPBE History)
 │   │   ├── layout/         # Komponen layout (Navbar, Footer, MaintenanceBanner)
-│   │   └── ui/             # Komponen visual (Badge, Accessibility, AnimatedNumber)
+│   │   └── ui/             # Komponen visual (Badge, Accessibility, AnimatedNumber, ServiceLogo)
 │   ├── data/
 │   │   ├── initialData.ts  # Data rujukan instansi OPD, FAQ default, dan konfigurasi sistem
 │   │   ├── mockData.ts     # Data awal 101 katalog aplikasi SPBE
@@ -71,6 +71,7 @@ Aplikasi ini dirancang sebagai solusi satu pintu (*single point of access*) bagi
 │   │   └── serviceStore.ts # Centralized reactive store dengan sinkronisasi multi-tab & DB
 │   ├── types/              # Definisi interface TypeScript
 │   └── middleware.ts       # Proteksi route admin via Next.js Edge Middleware
+├── tests/                  # Automated E2E & Blackbox Equivalence Partitioning tests
 ├── .env.example            # Template variabel lingkungan
 └── package.json            # Daftar dependensi & npm scripts
 ```
@@ -83,8 +84,8 @@ Ikuti langkah-langkah di bawah ini untuk menjalankan proyek di komputer lokal:
 
 ### 1. Kloning Repositori & Masuk ke Folder Proyek
 ```bash
-git clone https://github.com/username/portal-magang.git
-cd portal-magang
+git clone https://github.com/ShinNouzen0/portal-spbe-kab-bekasi.git
+cd portal-spbe-kab-bekasi
 ```
 
 ### 2. Instalasi Dependensi

@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { DigitalService } from "@/types";
 export type { DigitalService };
 import { mockServices } from "@/data/mockData";
@@ -61,11 +62,13 @@ export interface AdminUser {
 
 export interface FaqItem {
   id: string;
-  category: "akun" | "layanan" | "pengaduan" | "teknis" | "lainnya" | string;
+  category: "akun" | "layanan" | "pengaduan" | "teknis" | "lainnya" | "dinas" | string;
+  agency?: string;
   question: string;
   answer: string;
   order: number;
   isActive: boolean;
+  views?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -478,6 +481,47 @@ export const DEFAULT_SETTINGS: SystemSettings = {
 };
 
 // ============================================================================
+// GLOBAL IN-MEMORY CACHE & REQUEST DEDUPLICATION (INSTANT NAVIGATION)
+// ============================================================================
+
+interface CacheEntry<T> {
+  data: T | null;
+  timestamp: number;
+}
+
+export const CACHE_TTL_MS = 3 * 60 * 1000; // 3 menit TTL
+
+const memoryCache = {
+  services: { data: null, timestamp: 0 } as CacheEntry<DigitalService[]>,
+  opd: { data: null, timestamp: 0 } as CacheEntry<OpdItem[]>,
+  spbe: { data: null, timestamp: 0 } as CacheEntry<SpbeAnnualRecord[]>,
+  faqs: { data: null, timestamp: 0 } as CacheEntry<FaqItem[]>,
+  users: { data: null, timestamp: 0 } as CacheEntry<AdminUser[]>,
+  settings: { data: null, timestamp: 0 } as CacheEntry<SystemSettings>,
+  auditLogs: { data: null, timestamp: 0 } as CacheEntry<AuditLogItem[]>,
+};
+
+const inFlightRequests: {
+  services?: Promise<DigitalService[]>;
+  opd?: Promise<OpdItem[]>;
+  spbe?: Promise<SpbeAnnualRecord[]>;
+  faqs?: Promise<FaqItem[]>;
+  users?: Promise<AdminUser[]>;
+  settings?: Promise<SystemSettings>;
+  auditLogs?: Promise<AuditLogItem[]>;
+} = {};
+
+export function invalidateStoreCache(key?: keyof typeof memoryCache): void {
+  if (key) {
+    memoryCache[key].timestamp = 0;
+  } else {
+    Object.keys(memoryCache).forEach((k) => {
+      memoryCache[k as keyof typeof memoryCache].timestamp = 0;
+    });
+  }
+}
+
+// ============================================================================
 // SERVICE STORE HELPERS
 // ============================================================================
 
@@ -505,34 +549,85 @@ export function sanitizeServicesWithFeatured(list: DigitalService[]): DigitalSer
 }
 
 export function getStoredServices(): DigitalService[] {
+  if (memoryCache.services.data && memoryCache.services.data.length > 0) {
+    return memoryCache.services.data;
+  }
   if (typeof window === "undefined") {
-    return sanitizeServicesWithFeatured(mockServices);
+    const fallback = sanitizeServicesWithFeatured(mockServices);
+    memoryCache.services.data = fallback;
+    return fallback;
   }
   try {
     const raw = localStorage.getItem(SERVICES_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return sanitizeServicesWithFeatured(parsed);
+        const sanitized = sanitizeServicesWithFeatured(parsed);
+        memoryCache.services.data = sanitized;
+        return sanitized;
       }
     }
   } catch (e) {
     console.warn("Error reading services from localStorage:", e);
   }
-  return sanitizeServicesWithFeatured(mockServices);
+  const fallback = sanitizeServicesWithFeatured(mockServices);
+  memoryCache.services.data = fallback;
+  return fallback;
 }
 
 export function saveStoredServices(services: DigitalService[]): void {
+  const sanitized = sanitizeServicesWithFeatured(services);
+  memoryCache.services.data = sanitized;
+  memoryCache.services.timestamp = Date.now();
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(services));
+    localStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(sanitized));
     // Dispatch local event for same-window components
     window.dispatchEvent(
-      new CustomEvent(SERVICES_UPDATED_EVENT, { detail: services })
+      new CustomEvent(SERVICES_UPDATED_EVENT, { detail: sanitized })
     );
   } catch (e) {
     console.error("Error saving services to localStorage:", e);
   }
+}
+
+export async function fetchServicesFromDb(force = false): Promise<DigitalService[]> {
+  const now = Date.now();
+  if (!force && memoryCache.services.data && now - memoryCache.services.timestamp < CACHE_TTL_MS) {
+    return memoryCache.services.data;
+  }
+  if (inFlightRequests.services) {
+    return inFlightRequests.services;
+  }
+  if (typeof fetch === "undefined") {
+    return getStoredServices();
+  }
+
+  inFlightRequests.services = fetch("/api/services")
+    .then((res) => res.json())
+    .then((res) => {
+      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        const sanitized = sanitizeServicesWithFeatured(res.data);
+        memoryCache.services.data = sanitized;
+        memoryCache.services.timestamp = Date.now();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(sanitized));
+          } catch { }
+        }
+        return sanitized;
+      }
+      return getStoredServices();
+    })
+    .catch((err) => {
+      console.warn("DB services sync skipped, using cache:", err);
+      return getStoredServices();
+    })
+    .finally(() => {
+      delete inFlightRequests.services;
+    });
+
+  return inFlightRequests.services;
 }
 
 export function toggleFeaturedService(id: string): DigitalService[] {
@@ -545,53 +640,55 @@ export function toggleFeaturedService(id: string): DigitalService[] {
 }
 
 export function addAuditLog(item: Omit<AuditLogItem, "id" | "timestamp">): void {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = localStorage.getItem(AUDIT_LOGS_STORAGE_KEY);
-    const existing: AuditLogItem[] = raw ? JSON.parse(raw) : [];
-    // Sanitize any legacy dummy logs
-    const realExisting = existing.filter(
-      (log) => !["log-1", "log-2", "log-3", "log-4"].includes(log.id)
-    );
+  let activePerformer = item.performedBy;
+  if (!activePerformer && typeof window !== "undefined") {
+    try {
+      const rawUser = sessionStorage.getItem(CURRENT_ADMIN_STORAGE_KEY);
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        activePerformer = parsed.name || parsed.agency || parsed.username;
+      }
+    } catch { }
+  }
+  if (!activePerformer) activePerformer = "Super Admin SPBE";
 
-    let activePerformer = item.performedBy;
-    if (!activePerformer && typeof window !== "undefined") {
-      try {
-        const rawUser = sessionStorage.getItem(CURRENT_ADMIN_STORAGE_KEY);
-        if (rawUser) {
-          const parsed = JSON.parse(rawUser);
-          activePerformer = parsed.name || parsed.agency || parsed.username;
-        }
-      } catch {}
+  const newLog: AuditLogItem = {
+    id: `log-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+    timestamp: new Date().toISOString(),
+    ...item,
+    performedBy: activePerformer,
+  };
+
+  const realExisting = getStoredAuditLogs();
+  const updated = [newLog, ...realExisting].slice(0, 100); // keep last 100 logs
+  memoryCache.auditLogs.data = updated;
+  memoryCache.auditLogs.timestamp = Date.now();
+
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(AUDIT_LOGS_STORAGE_KEY, JSON.stringify(updated));
+      window.dispatchEvent(
+        new CustomEvent(AUDIT_LOGS_UPDATED_EVENT, { detail: updated })
+      );
+    } catch (e) {
+      console.warn("Failed to write audit log to localStorage:", e);
     }
-    if (!activePerformer) activePerformer = "Super Admin SPBE";
+  }
 
-    const newLog: AuditLogItem = {
-      id: `log-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      timestamp: new Date().toISOString(),
-      ...item,
-      performedBy: activePerformer,
-    };
-    const updated = [newLog, ...realExisting].slice(0, 100); // keep last 100 logs
-    localStorage.setItem(AUDIT_LOGS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(
-      new CustomEvent(AUDIT_LOGS_UPDATED_EVENT, { detail: updated })
-    );
-
-    // Asynchronously log to database via API
-    if (typeof fetch !== "undefined") {
-      fetch("/api/audit-logs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newLog),
-      }).catch(() => {});
-    }
-  } catch (e) {
-    console.warn("Failed to add audit log:", e);
+  // Asynchronously log to database via API
+  if (typeof fetch !== "undefined") {
+    fetch("/api/audit-logs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(newLog),
+    }).catch(() => { });
   }
 }
 
 export function getStoredAuditLogs(): AuditLogItem[] {
+  if (memoryCache.auditLogs.data && memoryCache.auditLogs.data.length > 0) {
+    return memoryCache.auditLogs.data;
+  }
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(AUDIT_LOGS_STORAGE_KEY);
@@ -606,6 +703,7 @@ export function getStoredAuditLogs(): AuditLogItem[] {
         if (clean.length !== parsed.length) {
           localStorage.setItem(AUDIT_LOGS_STORAGE_KEY, JSON.stringify(clean));
         }
+        memoryCache.auditLogs.data = clean;
         return clean;
       }
     }
@@ -613,6 +711,44 @@ export function getStoredAuditLogs(): AuditLogItem[] {
     console.warn("Failed to read audit logs:", e);
   }
   return [];
+}
+
+export async function fetchAuditLogsFromDb(force = false): Promise<AuditLogItem[]> {
+  const now = Date.now();
+  if (!force && memoryCache.auditLogs.data && now - memoryCache.auditLogs.timestamp < CACHE_TTL_MS) {
+    return memoryCache.auditLogs.data;
+  }
+  if (inFlightRequests.auditLogs) {
+    return inFlightRequests.auditLogs;
+  }
+  if (typeof fetch === "undefined") {
+    return getStoredAuditLogs();
+  }
+
+  inFlightRequests.auditLogs = fetch("/api/audit-logs")
+    .then((res) => res.json())
+    .then((res) => {
+      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        memoryCache.auditLogs.data = res.data;
+        memoryCache.auditLogs.timestamp = Date.now();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(AUDIT_LOGS_STORAGE_KEY, JSON.stringify(res.data));
+          } catch { }
+        }
+        return res.data;
+      }
+      return getStoredAuditLogs();
+    })
+    .catch((err) => {
+      console.warn("DB audit logs sync skipped, using cache:", err);
+      return getStoredAuditLogs();
+    })
+    .finally(() => {
+      delete inFlightRequests.auditLogs;
+    });
+
+  return inFlightRequests.auditLogs;
 }
 
 export function syncOpdWithServices(existingOpd: OpdItem[] = []): OpdItem[] {
@@ -676,17 +812,22 @@ export function syncOpdWithServices(existingOpd: OpdItem[] = []): OpdItem[] {
 }
 
 export function getStoredOpd(): OpdItem[] {
+  if (memoryCache.opd.data && memoryCache.opd.data.length > 0) {
+    return memoryCache.opd.data;
+  }
   if (typeof window === "undefined") return DEFAULT_OPD_LIST;
   try {
     const raw = localStorage.getItem(OPD_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length >= DEFAULT_OPD_LIST.length) {
+        memoryCache.opd.data = parsed;
         return parsed;
       }
       if (Array.isArray(parsed) && parsed.length > 0) {
         // Automatically sync & upgrade stored OPD if old version with only 10 items
         const synced = syncOpdWithServices(parsed);
+        memoryCache.opd.data = synced;
         saveStoredOpd(synced);
         return synced;
       }
@@ -695,11 +836,14 @@ export function getStoredOpd(): OpdItem[] {
     console.warn("Failed to read OPD list:", e);
   }
   const initial = syncOpdWithServices(DEFAULT_OPD_LIST);
+  memoryCache.opd.data = initial;
   saveStoredOpd(initial);
   return initial;
 }
 
 export function saveStoredOpd(opdList: OpdItem[]): void {
+  memoryCache.opd.data = opdList;
+  memoryCache.opd.timestamp = Date.now();
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(OPD_STORAGE_KEY, JSON.stringify(opdList));
@@ -709,7 +853,48 @@ export function saveStoredOpd(opdList: OpdItem[]): void {
   }
 }
 
+export async function fetchOpdFromDb(force = false): Promise<OpdItem[]> {
+  const now = Date.now();
+  if (!force && memoryCache.opd.data && now - memoryCache.opd.timestamp < CACHE_TTL_MS) {
+    return memoryCache.opd.data;
+  }
+  if (inFlightRequests.opd) {
+    return inFlightRequests.opd;
+  }
+  if (typeof fetch === "undefined") {
+    return getStoredOpd();
+  }
+
+  inFlightRequests.opd = fetch("/api/opd")
+    .then((res) => res.json())
+    .then((res) => {
+      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        memoryCache.opd.data = res.data;
+        memoryCache.opd.timestamp = Date.now();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(OPD_STORAGE_KEY, JSON.stringify(res.data));
+          } catch { }
+        }
+        return res.data;
+      }
+      return getStoredOpd();
+    })
+    .catch((err) => {
+      console.warn("DB OPD sync skipped, using cache:", err);
+      return getStoredOpd();
+    })
+    .finally(() => {
+      delete inFlightRequests.opd;
+    });
+
+  return inFlightRequests.opd;
+}
+
 export function getStoredAdminUsers(): AdminUser[] {
+  if (memoryCache.users.data && memoryCache.users.data.length > 0) {
+    return memoryCache.users.data;
+  }
   if (typeof window === "undefined") return SAFE_DEFAULT_ADMIN_PROFILES;
   try {
     const raw = localStorage.getItem(ADMIN_USERS_STORAGE_KEY);
@@ -717,22 +902,27 @@ export function getStoredAdminUsers(): AdminUser[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
         // Enforce presence of username and ensure NO password is ever stored or exposed
-        return parsed.map((u: any) => {
+        const safe = parsed.map((u: any) => {
           const { password: _p, ...safeUser } = u;
           return {
             ...safeUser,
             username: safeUser.username || safeUser.email?.split("@")[0] || `admin_${safeUser.id}`,
           };
         });
+        memoryCache.users.data = safe;
+        return safe;
       }
     }
   } catch (e) {
     console.warn("Failed to read admin users:", e);
   }
+  memoryCache.users.data = SAFE_DEFAULT_ADMIN_PROFILES;
   return SAFE_DEFAULT_ADMIN_PROFILES;
 }
 
 export function saveStoredAdminUsers(users: AdminUser[]): void {
+  memoryCache.users.data = users;
+  memoryCache.users.timestamp = Date.now();
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(ADMIN_USERS_STORAGE_KEY, JSON.stringify(users));
@@ -744,20 +934,66 @@ export function saveStoredAdminUsers(users: AdminUser[]): void {
   }
 }
 
+export async function fetchUsersFromDb(force = false): Promise<AdminUser[]> {
+  const now = Date.now();
+  if (!force && memoryCache.users.data && now - memoryCache.users.timestamp < CACHE_TTL_MS) {
+    return memoryCache.users.data;
+  }
+  if (inFlightRequests.users) {
+    return inFlightRequests.users;
+  }
+  if (typeof fetch === "undefined") {
+    return getStoredAdminUsers();
+  }
+
+  inFlightRequests.users = fetch("/api/users")
+    .then((res) => res.json())
+    .then((res) => {
+      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        memoryCache.users.data = res.data;
+        memoryCache.users.timestamp = Date.now();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(ADMIN_USERS_STORAGE_KEY, JSON.stringify(res.data));
+          } catch { }
+        }
+        return res.data;
+      }
+      return getStoredAdminUsers();
+    })
+    .catch((err) => {
+      console.warn("DB users sync skipped, using cache:", err);
+      return getStoredAdminUsers();
+    })
+    .finally(() => {
+      delete inFlightRequests.users;
+    });
+
+  return inFlightRequests.users;
+}
+
 export function getStoredSettings(): SystemSettings {
+  if (memoryCache.settings.data) {
+    return memoryCache.settings.data;
+  }
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (raw) {
-      return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      memoryCache.settings.data = merged;
+      return merged;
     }
   } catch (e) {
     console.warn("Failed to read system settings:", e);
   }
+  memoryCache.settings.data = DEFAULT_SETTINGS;
   return DEFAULT_SETTINGS;
 }
 
 export function saveStoredSettings(settings: SystemSettings): void {
+  memoryCache.settings.data = settings;
+  memoryCache.settings.timestamp = Date.now();
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
@@ -775,6 +1011,44 @@ export function saveStoredSettings(settings: SystemSettings): void {
   }
 }
 
+export async function fetchSettingsFromDb(force = false): Promise<SystemSettings> {
+  const now = Date.now();
+  if (!force && memoryCache.settings.data && now - memoryCache.settings.timestamp < CACHE_TTL_MS) {
+    return memoryCache.settings.data;
+  }
+  if (inFlightRequests.settings) {
+    return inFlightRequests.settings;
+  }
+  if (typeof fetch === "undefined") {
+    return getStoredSettings();
+  }
+
+  inFlightRequests.settings = fetch("/api/settings")
+    .then((res) => res.json())
+    .then((res) => {
+      if (res.success && res.data) {
+        memoryCache.settings.data = res.data;
+        memoryCache.settings.timestamp = Date.now();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(res.data));
+          } catch { }
+        }
+        return res.data;
+      }
+      return getStoredSettings();
+    })
+    .catch((err) => {
+      console.warn("DB settings sync skipped, using cache:", err);
+      return getStoredSettings();
+    })
+    .finally(() => {
+      delete inFlightRequests.settings;
+    });
+
+  return inFlightRequests.settings;
+}
+
 // ============================================================================
 // REACT HOOKS FOR REAL-TIME REACTIVITY
 // ============================================================================
@@ -784,35 +1058,30 @@ export function saveStoredSettings(settings: SystemSettings): void {
  */
 export function useServices() {
   const [services, setServices] = useState<DigitalService[]>(() =>
-    sanitizeServicesWithFeatured(mockServices)
+    getStoredServices()
   );
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(() => {
+    return !memoryCache.services.data || (Date.now() - memoryCache.services.timestamp >= CACHE_TTL_MS);
+  });
 
   useEffect(() => {
-    // Initial sync from local storage
-    setServices(getStoredServices());
-
-    // Dynamic sync from Supabase Database via API
-    setIsLoading(true);
-    fetch("/api/services")
-      .then((res) => res.json())
-      .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-          setServices(res.data);
-          saveStoredServices(res.data);
-        }
-      })
-      .catch((err) => {
-        console.warn("DB services sync skipped, using cache:", err);
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
+    // Only fetch if cache is cold or expired
+    const isFresh = memoryCache.services.data && (Date.now() - memoryCache.services.timestamp < CACHE_TTL_MS);
+    if (!isFresh) {
+      setIsLoading(true);
+      fetchServicesFromDb()
+        .then((data) => {
+          setServices(data);
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
+    }
 
     // 1. Listen for same-window / in-app updates
     const handleLocalUpdate = (e: Event) => {
       const customEvent = e as CustomEvent<DigitalService[]>;
-      if (customEvent.detail) {
+      if (customEvent?.detail) {
         setServices(customEvent.detail);
       } else {
         setServices(getStoredServices());
@@ -825,7 +1094,9 @@ export function useServices() {
         try {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) {
-            setServices(parsed);
+            const sanitized = sanitizeServicesWithFeatured(parsed);
+            memoryCache.services.data = sanitized;
+            setServices(sanitized);
           }
         } catch {
           // ignore
@@ -877,7 +1148,7 @@ export function useServices() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(newService),
-        }).catch(() => {});
+        }).catch(() => { });
       }
 
       return newService;
@@ -917,7 +1188,7 @@ export function useServices() {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(updates),
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
 
@@ -961,7 +1232,7 @@ export function useServices() {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status }),
-        }).catch(() => {});
+        }).catch(() => { });
       }
     },
     []
@@ -986,7 +1257,7 @@ export function useServices() {
       if (typeof fetch !== "undefined") {
         fetch(`/api/services/${id}`, {
           method: "DELETE",
-        }).catch(() => {});
+        }).catch(() => { });
       }
 
       return true;
@@ -1004,7 +1275,7 @@ export function useServices() {
         entity: "SERVICE",
         entityId: id,
         details: `${target.name} ${target.isFeatured ? "ditambahkan ke" : "dihapus dari"} Layanan Unggulan Daerah`,
-        performedBy: getCurrentAdmin().name,
+        performedBy: getCurrentAdmin().name || "Administrator SPBE",
       });
 
       // Persist to database via API
@@ -1013,7 +1284,7 @@ export function useServices() {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ isFeatured: target.isFeatured }),
-        }).catch(() => {});
+        }).catch(() => { });
       }
     }
   }, []);
@@ -1048,25 +1319,26 @@ export function useServices() {
  */
 export function useAuditLogs() {
   const [logs, setLogs] = useState<AuditLogItem[]>(() => getStoredAuditLogs());
+  const [isLoading, setIsLoading] = useState(() => {
+    return !memoryCache.auditLogs.data || (Date.now() - memoryCache.auditLogs.timestamp >= CACHE_TTL_MS);
+  });
 
   useEffect(() => {
-    setLogs(getStoredAuditLogs());
+    const isFresh = memoryCache.auditLogs.data && (Date.now() - memoryCache.auditLogs.timestamp < CACHE_TTL_MS);
+    if (!isFresh) {
+      setIsLoading(true);
+      fetchAuditLogsFromDb()
+        .then((data) => setLogs(data))
+        .finally(() => setIsLoading(false));
+    }
 
-    // Fetch fresh logs from database via API
-    fetch("/api/audit-logs")
-      .then((res) => res.json())
-      .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-          setLogs(res.data);
-          if (typeof window !== "undefined") {
-            localStorage.setItem(AUDIT_LOGS_STORAGE_KEY, JSON.stringify(res.data));
-          }
-        }
-      })
-      .catch(() => {});
-
-    const handleUpdate = () => {
-      setLogs(getStoredAuditLogs());
+    const handleUpdate = (e?: Event) => {
+      const customEvent = e as CustomEvent<AuditLogItem[]>;
+      if (customEvent?.detail) {
+        setLogs(customEvent.detail);
+      } else {
+        setLogs(getStoredAuditLogs());
+      }
     };
 
     window.addEventListener(AUDIT_LOGS_UPDATED_EVENT, handleUpdate);
@@ -1079,65 +1351,102 @@ export function useAuditLogs() {
   }, []);
 
   const clearLogs = useCallback(() => {
+    memoryCache.auditLogs.data = [];
+    memoryCache.auditLogs.timestamp = Date.now();
     if (typeof window !== "undefined") {
       localStorage.setItem(AUDIT_LOGS_STORAGE_KEY, JSON.stringify([]));
-      window.dispatchEvent(new CustomEvent(AUDIT_LOGS_UPDATED_EVENT));
+      window.dispatchEvent(new CustomEvent(AUDIT_LOGS_UPDATED_EVENT, { detail: [] }));
     }
   }, []);
 
-  return { logs, clearLogs };
+  return { logs, isLoading, clearLogs };
 }
 
 /**
  * Hook to consume and manage OPD in real-time
  */
 export function useOpdList() {
-  const [opdList, setOpdList] = useState<OpdItem[]>(DEFAULT_OPD_LIST);
-  const { services } = useServices();
+  const [opdList, setOpdList] = useState<OpdItem[]>(() => getStoredOpd());
+  const [services, setServicesState] = useState<DigitalService[]>(() => getStoredServices());
+  const [isLoading, setIsLoading] = useState(() => {
+    return !memoryCache.opd.data || (Date.now() - memoryCache.opd.timestamp >= CACHE_TTL_MS);
+  });
 
   useEffect(() => {
-    setOpdList(getStoredOpd());
+    const isFresh = memoryCache.opd.data && (Date.now() - memoryCache.opd.timestamp < CACHE_TTL_MS);
+    if (!isFresh) {
+      setIsLoading(true);
+      fetchOpdFromDb()
+        .then((data) => setOpdList(data))
+        .finally(() => setIsLoading(false));
+    }
 
-    // Fetch fresh OPD list from database via API
-    fetch("/api/opd")
-      .then((res) => res.json())
-      .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-          setOpdList(res.data);
-          saveStoredOpd(res.data);
-        }
-      })
-      .catch(() => {});
-
-    const handleUpdate = () => {
-      setOpdList(getStoredOpd());
+    const handleOpdUpdate = (e?: Event) => {
+      const customEvent = e as CustomEvent<OpdItem[]>;
+      if (customEvent?.detail) {
+        setOpdList(customEvent.detail);
+      } else {
+        setOpdList(getStoredOpd());
+      }
     };
 
-    window.addEventListener(OPD_UPDATED_EVENT, handleUpdate);
-    window.addEventListener("storage", handleUpdate);
+    const handleServicesUpdate = (e?: Event) => {
+      const customEvent = e as CustomEvent<DigitalService[]>;
+      if (customEvent?.detail) {
+        setServicesState(customEvent.detail);
+      } else {
+        setServicesState(getStoredServices());
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === OPD_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            memoryCache.opd.data = parsed;
+            setOpdList(parsed);
+          }
+        } catch { }
+      } else if (e.key === SERVICES_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setServicesState(parsed);
+          }
+        } catch { }
+      }
+    };
+
+    window.addEventListener(OPD_UPDATED_EVENT, handleOpdUpdate);
+    window.addEventListener(SERVICES_UPDATED_EVENT, handleServicesUpdate);
+    window.addEventListener("storage", handleStorage);
 
     return () => {
-      window.removeEventListener(OPD_UPDATED_EVENT, handleUpdate);
-      window.removeEventListener("storage", handleUpdate);
+      window.removeEventListener(OPD_UPDATED_EVENT, handleOpdUpdate);
+      window.removeEventListener(SERVICES_UPDATED_EVENT, handleServicesUpdate);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
   // Compute live service counts for each OPD
-  const opdWithServiceCounts = opdList.map((opd) => {
-    const count = services.filter((s) => {
-      const matchShort =
-        opd.shortName &&
-        s.agency?.toLowerCase().includes(opd.shortName.toLowerCase());
-      const matchName =
-        s.agency?.toLowerCase().includes(opd.name.toLowerCase()) ||
-        opd.name.toLowerCase().includes(s.agency?.toLowerCase());
-      return matchShort || matchName;
-    }).length;
-    return {
-      ...opd,
-      serviceCount: count,
-    };
-  });
+  const opdWithServiceCounts = useMemo(() => {
+    return opdList.map((opd) => {
+      const count = services.filter((s) => {
+        const matchShort =
+          opd.shortName &&
+          s.agency?.toLowerCase().includes(opd.shortName.toLowerCase());
+        const matchName =
+          s.agency?.toLowerCase().includes(opd.name.toLowerCase()) ||
+          opd.name.toLowerCase().includes(s.agency?.toLowerCase());
+        return matchShort || matchName;
+      }).length;
+      return {
+        ...opd,
+        serviceCount: count,
+      };
+    });
+  }, [opdList, services]);
 
   const addOpd = useCallback((newOpd: Partial<OpdItem>) => {
     const current = getStoredOpd();
@@ -1170,7 +1479,7 @@ export function useOpdList() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(item),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -1192,7 +1501,7 @@ export function useOpdList() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, ...updates }),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -1213,7 +1522,7 @@ export function useOpdList() {
     if (typeof fetch !== "undefined") {
       fetch(`/api/opd?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -1245,20 +1554,18 @@ export function useOpdList() {
  */
 export function useAdminUsers() {
   const [users, setUsers] = useState<AdminUser[]>(() => getStoredAdminUsers());
+  const [isLoading, setIsLoading] = useState(() => {
+    return !memoryCache.users.data || (Date.now() - memoryCache.users.timestamp >= CACHE_TTL_MS);
+  });
 
   useEffect(() => {
-    setUsers(getStoredAdminUsers());
-
-    // Fetch fresh users from database via API
-    fetch("/api/users")
-      .then((res) => res.json())
-      .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-          setUsers(res.data);
-          saveStoredAdminUsers(res.data);
-        }
-      })
-      .catch(() => {});
+    const isFresh = memoryCache.users.data && (Date.now() - memoryCache.users.timestamp < CACHE_TTL_MS);
+    if (!isFresh) {
+      setIsLoading(true);
+      fetchUsersFromDb()
+        .then((data) => setUsers(data))
+        .finally(() => setIsLoading(false));
+    }
 
     const handleUpdate = (e?: Event) => {
       const customEvent = e as CustomEvent<AdminUser[]>;
@@ -1273,7 +1580,10 @@ export function useAdminUsers() {
       if (e.key === ADMIN_USERS_STORAGE_KEY && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue);
-          if (Array.isArray(parsed)) setUsers(parsed);
+          if (Array.isArray(parsed)) {
+            memoryCache.users.data = parsed;
+            setUsers(parsed);
+          }
         } catch {
           // ignore
         }
@@ -1319,7 +1629,7 @@ export function useAdminUsers() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newUser),
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     return newUser;
@@ -1357,7 +1667,7 @@ export function useAdminUsers() {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id, ...updates }),
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
 
@@ -1395,7 +1705,7 @@ export function useAdminUsers() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, status: newStatus }),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -1418,7 +1728,7 @@ export function useAdminUsers() {
       if (typeof fetch !== "undefined") {
         fetch(`/api/users?id=${encodeURIComponent(id)}`, {
           method: "DELETE",
-        }).catch(() => {});
+        }).catch(() => { });
       }
 
       return true;
@@ -1439,6 +1749,7 @@ export function useAdminUsers() {
 
   return {
     users,
+    isLoading,
     addUser,
     updateUser,
     toggleUserStatus,
@@ -1451,21 +1762,19 @@ export function useAdminUsers() {
  * Hook to consume & update system settings in real-time
  */
 export function useSettings() {
-  const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<SystemSettings>(() => getStoredSettings());
+  const [isLoading, setIsLoading] = useState(() => {
+    return !memoryCache.settings.data || (Date.now() - memoryCache.settings.timestamp >= CACHE_TTL_MS);
+  });
 
   useEffect(() => {
-    setSettings(getStoredSettings());
-
-    // Fetch fresh settings from database via API
-    fetch("/api/settings")
-      .then((res) => res.json())
-      .then((res) => {
-        if (res.success && res.data) {
-          setSettings(res.data);
-          saveStoredSettings(res.data);
-        }
-      })
-      .catch(() => {});
+    const isFresh = memoryCache.settings.data && (Date.now() - memoryCache.settings.timestamp < CACHE_TTL_MS);
+    if (!isFresh) {
+      setIsLoading(true);
+      fetchSettingsFromDb()
+        .then((data) => setSettings(data))
+        .finally(() => setIsLoading(false));
+    }
 
     const handleUpdate = (e?: Event) => {
       const customEvent = e as CustomEvent<SystemSettings>;
@@ -1477,8 +1786,16 @@ export function useSettings() {
     };
 
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === SETTINGS_STORAGE_KEY) {
-        setSettings(getStoredSettings());
+      if (e.key === SETTINGS_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed) {
+            memoryCache.settings.data = parsed;
+            setSettings(parsed);
+          }
+        } catch {
+          // ignore
+        }
       }
     };
 
@@ -1502,7 +1819,7 @@ export function useSettings() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(merged),
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     return merged;
@@ -1516,6 +1833,7 @@ export function useSettings() {
 
   return {
     settings,
+    isLoading,
     updateSettings,
     resetSettingsToDefault,
   };
@@ -1545,8 +1863,8 @@ export function useApplications() {
     deleteService,
   } = useServices();
 
-  // Compute application stats
-  const stats: ApplicationStats = {
+  // Compute application stats memoized
+  const stats: ApplicationStats = useMemo(() => ({
     total: services.length,
     active: services.filter((s) => s.status === "active").length,
     maintenance: services.filter((s) => s.status === "maintenance").length,
@@ -1576,7 +1894,7 @@ export function useApplications() {
         s.description?.toLowerCase().includes("asn") ||
         s.name?.toLowerCase().includes("bkpsdm")
     ).length,
-  };
+  }), [services]);
 
   return {
     applications: services,
@@ -1596,7 +1914,11 @@ export function useApplications() {
 export const DEFAULT_SPBE_DATA: SpbeAnnualRecord[] = [...spbeAnnualData];
 
 export function getStoredSpbeData(): SpbeAnnualRecord[] {
+  if (memoryCache.spbe.data && memoryCache.spbe.data.length > 0) {
+    return memoryCache.spbe.data;
+  }
   if (typeof window === "undefined") {
+    memoryCache.spbe.data = DEFAULT_SPBE_DATA;
     return DEFAULT_SPBE_DATA;
   }
   try {
@@ -1604,19 +1926,24 @@ export function getStoredSpbeData(): SpbeAnnualRecord[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.sort((a, b) => b.tahun - a.tahun);
+        const sorted = parsed.sort((a, b) => b.tahun - a.tahun);
+        memoryCache.spbe.data = sorted;
+        return sorted;
       }
     }
   } catch (e) {
     console.warn("Failed to read SPBE data from localStorage:", e);
   }
+  memoryCache.spbe.data = DEFAULT_SPBE_DATA;
   return DEFAULT_SPBE_DATA;
 }
 
 export function saveStoredSpbeData(data: SpbeAnnualRecord[]): void {
+  const sorted = [...data].sort((a, b) => b.tahun - a.tahun);
+  memoryCache.spbe.data = sorted;
+  memoryCache.spbe.timestamp = Date.now();
   if (typeof window === "undefined") return;
   try {
-    const sorted = [...data].sort((a, b) => b.tahun - a.tahun);
     localStorage.setItem(SPBE_STORAGE_KEY, JSON.stringify(sorted));
     window.dispatchEvent(
       new CustomEvent(SPBE_UPDATED_EVENT, { detail: sorted })
@@ -1626,41 +1953,78 @@ export function saveStoredSpbeData(data: SpbeAnnualRecord[]): void {
   }
 }
 
-export function useSpbeData() {
-  const [spbeData, setSpbeData] = useState<SpbeAnnualRecord[]>(DEFAULT_SPBE_DATA);
-  const [isLoading, setIsLoading] = useState(true);
+export async function fetchSpbeFromDb(force = false): Promise<SpbeAnnualRecord[]> {
+  const now = Date.now();
+  if (!force && memoryCache.spbe.data && now - memoryCache.spbe.timestamp < CACHE_TTL_MS) {
+    return memoryCache.spbe.data;
+  }
+  if (inFlightRequests.spbe) {
+    return inFlightRequests.spbe;
+  }
+  if (typeof fetch === "undefined") {
+    return getStoredSpbeData();
+  }
 
-  const reloadData = useCallback(() => {
-    setSpbeData(getStoredSpbeData());
-    setIsLoading(false);
-  }, []);
+  inFlightRequests.spbe = fetch("/api/spbe")
+    .then((res) => res.json())
+    .then((res) => {
+      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        const sorted = res.data.sort((a: SpbeAnnualRecord, b: SpbeAnnualRecord) => b.tahun - a.tahun);
+        memoryCache.spbe.data = sorted;
+        memoryCache.spbe.timestamp = Date.now();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(SPBE_STORAGE_KEY, JSON.stringify(sorted));
+          } catch { }
+        }
+        return sorted;
+      }
+      return getStoredSpbeData();
+    })
+    .catch((err) => {
+      console.warn("DB SPBE sync skipped, using cache:", err);
+      return getStoredSpbeData();
+    })
+    .finally(() => {
+      delete inFlightRequests.spbe;
+    });
+
+  return inFlightRequests.spbe;
+}
+
+export function useSpbeData() {
+  const [spbeData, setSpbeData] = useState<SpbeAnnualRecord[]>(() => getStoredSpbeData());
+  const [isLoading, setIsLoading] = useState(() => {
+    return !memoryCache.spbe.data || (Date.now() - memoryCache.spbe.timestamp >= CACHE_TTL_MS);
+  });
 
   useEffect(() => {
-    reloadData();
-
-    // Fetch fresh SPBE evaluation data from database via API
-    fetch("/api/spbe")
-      .then((res) => res.json())
-      .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-          setSpbeData(res.data);
-          saveStoredSpbeData(res.data);
-        }
-      })
-      .catch(() => {});
+    const isFresh = memoryCache.spbe.data && (Date.now() - memoryCache.spbe.timestamp < CACHE_TTL_MS);
+    if (!isFresh) {
+      setIsLoading(true);
+      fetchSpbeFromDb()
+        .then((data) => setSpbeData(data))
+        .finally(() => setIsLoading(false));
+    }
 
     const handleCustomUpdate = (event: Event) => {
       const customEvent = event as CustomEvent<SpbeAnnualRecord[]>;
-      if (customEvent.detail) {
+      if (customEvent?.detail) {
         setSpbeData(customEvent.detail);
       } else {
-        reloadData();
+        setSpbeData(getStoredSpbeData());
       }
     };
 
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === SPBE_STORAGE_KEY) {
-        reloadData();
+      if (e.key === SPBE_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            memoryCache.spbe.data = parsed;
+            setSpbeData(parsed);
+          }
+        } catch { }
       }
     };
 
@@ -1671,7 +2035,7 @@ export function useSpbeData() {
       window.removeEventListener(SPBE_UPDATED_EVENT, handleCustomUpdate);
       window.removeEventListener("storage", handleStorageChange);
     };
-  }, [reloadData]);
+  }, []);
 
   const updateSpbeRecord = useCallback((record: SpbeAnnualRecord) => {
     const current = getStoredSpbeData();
@@ -1700,7 +2064,7 @@ export function useSpbeData() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updated),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -1724,7 +2088,7 @@ export function useSpbeData() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updated),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -1747,7 +2111,7 @@ export function useSpbeData() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updated),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -1786,87 +2150,214 @@ export const DEFAULT_FAQS: FaqItem[] = [
   {
     id: "faq-1",
     category: "akun",
+    agency: "Diskominfosantik",
     question: "Apa itu Portal SPBE Kabupaten Bekasi?",
     answer:
       "Portal SPBE (Sistem Pemerintahan Berbasis Elektronik) adalah gerbang utama yang mengintegrasikan seluruh aplikasi dan layanan digital dari berbagai instansi (OPD) di lingkup Pemerintah Kabupaten Bekasi. Warga dapat menemukan semua layanan dari satu tempat terpusat.",
     order: 1,
     isActive: true,
-    createdAt: new Date().toISOString(),
+    views: 142,
   },
   {
     id: "faq-2",
     category: "akun",
+    agency: "Diskominfosantik",
     question: "Apakah saya harus membuat akun untuk menggunakan layanan?",
     answer:
       "Untuk mengakses informasi dasar, Anda tidak perlu membuat akun. Namun, untuk mengajukan permohonan spesifik atau menggunakan layanan administrasi (seperti Banpin, Pajak Daerah, dll), Anda mungkin diarahkan untuk masuk atau mendaftar di masing-masing aplikasi tersebut.",
     order: 2,
     isActive: true,
-    createdAt: new Date().toISOString(),
+    views: 98,
   },
   {
     id: "faq-3",
     category: "pengaduan",
+    agency: "Diskominfosantik",
     question: "Aplikasi apa yang harus saya gunakan untuk pengaduan?",
     answer:
       "Untuk pengaduan, Anda dapat menggunakan aplikasi Bebunge (Bekasi Nyambung Bae) atau SP4N Lapor yang tersedia di portal ini. Layanan tersebut memfasilitasi komunikasi dua arah antara masyarakat dan pemerintah daerah.",
     order: 3,
     isActive: true,
-    createdAt: new Date().toISOString(),
+    views: 86,
   },
   {
     id: "faq-4",
     category: "teknis",
+    agency: "Diskominfosantik",
     question: "Bagaimana jika link layanan tidak bisa diakses atau error?",
     answer:
       "Jika Anda menemukan link layanan yang rusak, sedang dalam perbaikan, atau mengalami kendala teknis, Anda dapat melaporkannya melalui kanal pengaduan resmi atau langsung menghubungi tim Diskominfosantik Kabupaten Bekasi.",
     order: 4,
     isActive: true,
-    createdAt: new Date().toISOString(),
+    views: 64,
   },
   {
     id: "faq-5",
     category: "layanan",
+    agency: "Diskominfosantik",
     question: "Ke mana saya bisa menghubungi jika masih mengalami kendala?",
     answer:
       "Anda dapat menghubungi Call Center 112 (bebas pulsa) atau mengirim email ke helpdesk@bekasikab.go.id. Layanan helpdesk tersedia pada hari kerja Senin-Jumat pukul 08.00-16.00 WIB.",
     order: 5,
     isActive: true,
-    createdAt: new Date().toISOString(),
+    views: 112,
   },
   {
     id: "faq-6",
     category: "layanan",
+    agency: "Diskominfosantik",
     question: "Apakah layanan di portal ini dipungut biaya?",
     answer:
       "Sebagian besar layanan administrasi dan publik yang disediakan oleh Pemerintah Kabupaten Bekasi bersifat gratis. Jika ada layanan yang memerlukan biaya (seperti retribusi atau pajak), hal itu akan dijelaskan secara transparan di dalam sistem layanan terkait.",
     order: 6,
     isActive: true,
-    createdAt: new Date().toISOString(),
+    views: 125,
   },
   {
     id: "faq-7",
     category: "teknis",
+    agency: "Diskominfosantik",
     question: "Bagaimana cara mengakses layanan digital dari perangkat seluler?",
     answer:
       "Seluruh layanan di portal SPBE dapat diakses melalui browser di perangkat seluler (smartphone/tablet). Beberapa layanan juga menyediakan aplikasi mobile yang dapat diunduh melalui Google Play Store atau Apple App Store.",
     order: 7,
     isActive: true,
-    createdAt: new Date().toISOString(),
+    views: 73,
   },
   {
     id: "faq-8",
     category: "lainnya",
+    agency: "Diskominfosantik",
     question: "Apakah data pribadi saya aman di portal ini?",
     answer:
       "Pemerintah Kabupaten Bekasi berkomitmen menjaga keamanan data pribadi pengguna sesuai dengan Undang-Undang Perlindungan Data Pribadi (UU PDP). Setiap layanan menerapkan enkripsi dan standar keamanan yang berlaku.",
     order: 8,
     isActive: true,
-    createdAt: new Date().toISOString(),
+    views: 91,
+  },
+  // FAQ Layanan Dinas / OPD - Bapenda
+  {
+    id: "faq-bapenda-1",
+    category: "dinas",
+    agency: "Badan Pendapatan Daerah",
+    question: "Bagaimana cara memeriksa tagihan dan membayar PBB-P2 secara daring melalui e-PBB Bekasi?",
+    answer:
+      "Wajib pajak dapat mengakses menu Layanan di portal SPBE dan memilih layanan 'e-PBB Bekasi' atau langsung ke portal resmi Bapenda. Masukkan Nomor Objek Pajak (NOP) untuk melihat rincian ketetapan dan tunggakan PBB, lalu selesaikan pembayaran melalui Virtual Account Bank bjb, QRIS, e-commerce, maupun gerai ritel modern terdekat.",
+    order: 9,
+    isActive: true,
+    views: 145,
+  },
+  {
+    id: "faq-bapenda-2",
+    category: "dinas",
+    agency: "Badan Pendapatan Daerah",
+    question: "Bagaimana mekanisme pelaporan SPTPD online bagi pelaku usaha restoran, hotel, dan hiburan di Kabupaten Bekasi?",
+    answer:
+      "Pelaku usaha dapat memanfaatkan aplikasi e-SPTPD Bapenda Kabupaten Bekasi. Masuk menggunakan akun NPWPD terdaftar, isi formulir omzet penjualan bulanan pada masa pajak berjalan, lalu unggah rekapitulasi data transaksi untuk mencetak kode bayar (billing code) otomatis.",
+    order: 10,
+    isActive: true,
+    views: 92,
+  },
+  // FAQ Layanan Dinas / OPD - Disdukcapil
+  {
+    id: "faq-disdukcapil-1",
+    category: "dinas",
+    agency: "Dinas Kependudukan dan Pencatatan Sipil",
+    question: "Bagaimana alur aktivasi Identitas Kependudukan Digital (IKD) bagi warga Kabupaten Bekasi?",
+    answer:
+      "Warga cukup mengunduh aplikasi IKD Kemendagri melalui Play Store/App Store, memasukkan NIK, email aktif, dan nomor telepon, lalu melakukan pemindaian wajah. Tahap akhir adalah verifikasi QR code di loket Disdukcapil atau kantor Kecamatan terdekat agar KTP digital resmi tersimpan di ponsel.",
+    order: 11,
+    isActive: true,
+    views: 188,
+  },
+  {
+    id: "faq-disdukcapil-2",
+    category: "dinas",
+    agency: "Dinas Kependudukan dan Pencatatan Sipil",
+    question: "Bagaimana pengajuan penerbitan Akta Kelahiran atau Kartu Identitas Anak (KIA) secara online?",
+    answer:
+      "Pengajuan dokumen kependudukan seperti akta kelahiran dan KIA dapat dilakukan secara mandiri melalui aplikasi Silat / Simpadu Disdukcapil. Pemohon mengunggah berkas persyaratan (Surat Kelahiran, Buku Nikah, Kartu Keluarga). Dokumen yang telah disahkan secara TTE akan dikirimkan dalam format PDF berstandar nasional langsung ke email warga.",
+    order: 12,
+    isActive: true,
+    views: 164,
+  },
+  // FAQ Layanan Dinas / OPD - DPMPTSP
+  {
+    id: "faq-dpmptsp-1",
+    category: "dinas",
+    agency: "Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu",
+    question: "Bagaimana alur pengajuan Persetujuan Bangunan Gedung (PBG) dan SLF melalui SIMBG?",
+    answer:
+      "Pemohon mengajukan berkas melalui sistem SIMBG DPMPTSP Kabupaten Bekasi dengan melampirkan kelengkapan dokumen arsitektur, perhitungan konstruksi struktur, dan gambar teknis bangunan. Tim Profesi Ahli (TPA) akan melakukan sidang penilaian teknis sebelum Surat Ketetapan Retribusi Daerah (SKRD) dan dokumen PBG diterbitkan secara elektronik.",
+    order: 13,
+    isActive: true,
+    views: 118,
+  },
+  {
+    id: "faq-dpmptsp-2",
+    category: "dinas",
+    agency: "Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu",
+    question: "Apakah penerbitan Nomor Induk Berusaha (NIB) bagi pelaku UMKM di Kabupaten Bekasi dipungut biaya?",
+    answer:
+      "Penerbitan Nomor Induk Berusaha (NIB) berbasis risiko melalui OSS RBA adalah 100% GRATIS (bebas biaya) untuk semua jenis usaha skala Mikro dan Kecil (UMKM). Pendampingan input data dan konsultasi OSS juga disediakan setiap hari kerja di loket Mal Pelayanan Publik (MPP) Kabupaten Bekasi.",
+    order: 14,
+    isActive: true,
+    views: 105,
+  },
+  // FAQ Layanan Dinas / OPD - Dinkes
+  {
+    id: "faq-dinkes-1",
+    category: "dinas",
+    agency: "Dinas Kesehatan",
+    question: "Bagaimana cara mengambil antrean online Puskesmas dan faskes tingkat pertama di Kabupaten Bekasi?",
+    answer:
+      "Warga dapat memanfaatkan aplikasi Mobile JKN BPJS atau sistem antrean faskes online Dinas Kesehatan Kabupaten Bekasi. Pilih fasilitas kesehatan terdaftar, tentukan poli dokter spesialis/umum serta jam kedatangan untuk mendapatkan nomor antrean digital secara instan.",
+    order: 15,
+    isActive: true,
+    views: 156,
+  },
+  {
+    id: "faq-dinkes-2",
+    category: "dinas",
+    agency: "Dinas Kesehatan",
+    question: "Apa syarat dan alur pengajuan Jaminan Pelayanan Kesehatan Daerah (Jamkesda) bagi warga prasejahtera?",
+    answer:
+      "Syarat dokumen mencakup KTP dan KK asli Kabupaten Bekasi, surat rujukan fasilitas kesehatan tingkat pertama, serta Surat Keterangan Tidak Mampu (SKTM) dari desa/kelurahan yang divalidasi Dinas Sosial. Berkas diajukan ke loket Jamkesda Dinkes untuk penerbitan surat jaminan penjaminan biaya rawat inap di RSUD mitra.",
+    order: 16,
+    isActive: true,
+    views: 112,
+  },
+  // FAQ Layanan Dinas / OPD - Diskominfosantik
+  {
+    id: "faq-kominfo-1",
+    category: "dinas",
+    agency: "Diskominfosantik",
+    question: "Bagaimana mekanisme Perangkat Daerah (OPD) mengajukan integrasi aplikasi ke Portal SPBE & SPLP?",
+    answer:
+      "Perangkat Daerah (OPD) dapat mengajukan surat permohonan integrasi SPBE ke Diskominfosantik Kabupaten Bekasi dengan menyertakan arsitektur sistem, data flow, dan spesifikasi REST API/SPLP untuk dilakukan pengujian standarisasi interoperabilitas data dan audit keamanan siber.",
+    order: 17,
+    isActive: true,
+    views: 94,
+  },
+  {
+    id: "faq-kominfo-2",
+    category: "dinas",
+    agency: "Diskominfosantik",
+    question: "Bagaimana SOP pelaporan dan penanganan insiden keamanan siber melalui BekasiKab-CSIRT?",
+    answer:
+      "Jika sistem digital OPD terindikasi mengalami defacement, serangan DDoS, kebocoran basis data, atau insiden malware, PIC instansi wajib segera melaporkannya ke tim Computer Security Incident Response Team (BekasiKab-CSIRT) melalui email csirt@bekasikab.go.id atau call center siaga untuk tindakan mitigasi dan penanggulangan darurat.",
+    order: 18,
+    isActive: true,
+    views: 82,
   },
 ];
 
 export function getStoredFaqs(): FaqItem[] {
+  if (memoryCache.faqs.data && memoryCache.faqs.data.length > 0) {
+    return memoryCache.faqs.data;
+  }
   if (typeof window === "undefined") {
+    memoryCache.faqs.data = DEFAULT_FAQS;
     return DEFAULT_FAQS;
   }
   try {
@@ -1874,19 +2365,37 @@ export function getStoredFaqs(): FaqItem[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.sort((a, b) => a.order - b.order);
+        // Ensure dinas FAQs exist in stored list
+        const existingIds = new Set(parsed.map((item: any) => item.id));
+        const missing = DEFAULT_FAQS.filter((df) => !existingIds.has(df.id));
+        const combined = missing.length > 0 ? [...parsed, ...missing] : parsed;
+        const defaultMap = new Map(DEFAULT_FAQS.map((f) => [f.id, f]));
+        const normalized = combined.map((item: any) => {
+          const def = defaultMap.get(item.id);
+          return {
+            ...item,
+            agency: item.agency || def?.agency || "Diskominfosantik",
+            views: typeof item.views === "number" ? item.views : (def?.views || 0),
+          };
+        });
+        const sorted = normalized.sort((a: FaqItem, b: FaqItem) => a.order - b.order);
+        memoryCache.faqs.data = sorted;
+        return sorted;
       }
     }
   } catch (e) {
     console.warn("Failed to read FAQ from localStorage:", e);
   }
+  memoryCache.faqs.data = DEFAULT_FAQS;
   return DEFAULT_FAQS;
 }
 
 export function saveStoredFaqs(faqs: FaqItem[]): void {
+  const sorted = [...faqs].sort((a, b) => a.order - b.order);
+  memoryCache.faqs.data = sorted;
+  memoryCache.faqs.timestamp = Date.now();
   if (typeof window === "undefined") return;
   try {
-    const sorted = [...faqs].sort((a, b) => a.order - b.order);
     localStorage.setItem(FAQ_STORAGE_KEY, JSON.stringify(sorted));
     window.dispatchEvent(
       new CustomEvent(FAQ_UPDATED_EVENT, { detail: sorted })
@@ -1896,41 +2405,98 @@ export function saveStoredFaqs(faqs: FaqItem[]): void {
   }
 }
 
+export async function fetchFaqsFromDb(force = false): Promise<FaqItem[]> {
+  const now = Date.now();
+  if (!force && memoryCache.faqs.data && now - memoryCache.faqs.timestamp < CACHE_TTL_MS) {
+    return memoryCache.faqs.data;
+  }
+  if (inFlightRequests.faqs) {
+    return inFlightRequests.faqs;
+  }
+  if (typeof fetch === "undefined") {
+    return getStoredFaqs();
+  }
+
+  inFlightRequests.faqs = fetch("/api/faqs")
+    .then((res) => res.json())
+    .then((res) => {
+      if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+        const stored = getStoredFaqs();
+        const viewsMap = new Map(stored.map((f) => [f.id, f.views || 0]));
+        const defaultMap = new Map(DEFAULT_FAQS.map((f) => [f.id, f]));
+
+        // Ensure all OPD default FAQs exist
+        const existingIds = new Set(res.data.map((f: any) => f.id));
+        const missing = DEFAULT_FAQS.filter((df) => !existingIds.has(df.id));
+        const combined = [...res.data, ...missing];
+
+        const merged = combined.map((item: any) => {
+          const def = defaultMap.get(item.id);
+          const localView = viewsMap.get(item.id) || 0;
+          const remoteView = typeof item.views === "number" ? item.views : (def?.views || 0);
+          return {
+            ...item,
+            agency: item.agency || def?.agency || "Diskominfosantik",
+            views: Math.max(localView, remoteView),
+          };
+        });
+
+        const sorted = merged.sort((a: FaqItem, b: FaqItem) => a.order - b.order);
+        memoryCache.faqs.data = sorted;
+        memoryCache.faqs.timestamp = Date.now();
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(FAQ_STORAGE_KEY, JSON.stringify(sorted));
+          } catch { }
+        }
+        return sorted;
+      }
+      return getStoredFaqs();
+    })
+    .catch((err) => {
+      console.warn("DB FAQ sync skipped, using cache:", err);
+      return getStoredFaqs();
+    })
+    .finally(() => {
+      delete inFlightRequests.faqs;
+    });
+
+  return inFlightRequests.faqs;
+}
+
 export function useFaqs() {
   const [faqs, setFaqs] = useState<FaqItem[]>(() => getStoredFaqs());
-  const [isLoading, setIsLoading] = useState(true);
-
-  const reloadData = useCallback(() => {
-    setFaqs(getStoredFaqs());
-    setIsLoading(false);
-  }, []);
+  const [isLoading, setIsLoading] = useState(() => {
+    return !memoryCache.faqs.data || (Date.now() - memoryCache.faqs.timestamp >= CACHE_TTL_MS);
+  });
 
   useEffect(() => {
-    reloadData();
-
-    // Fetch fresh FAQ data from database via API
-    fetch("/api/faqs")
-      .then((res) => res.json())
-      .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-          setFaqs(res.data);
-          saveStoredFaqs(res.data);
-        }
-      })
-      .catch(() => {});
+    const isFresh = memoryCache.faqs.data && (Date.now() - memoryCache.faqs.timestamp < CACHE_TTL_MS);
+    if (!isFresh) {
+      setIsLoading(true);
+      fetchFaqsFromDb()
+        .then((data) => setFaqs(data))
+        .finally(() => setIsLoading(false));
+    }
 
     const handleCustomUpdate = (event: Event) => {
       const customEvent = event as CustomEvent<FaqItem[]>;
-      if (customEvent.detail) {
+      if (customEvent?.detail) {
         setFaqs(customEvent.detail);
       } else {
-        reloadData();
+        setFaqs(getStoredFaqs());
       }
     };
 
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === FAQ_STORAGE_KEY) {
-        reloadData();
+      if (e.key === FAQ_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            memoryCache.faqs.data = parsed;
+            setFaqs(parsed);
+          }
+        } catch { }
       }
     };
 
@@ -1941,15 +2507,25 @@ export function useFaqs() {
       window.removeEventListener(FAQ_UPDATED_EVENT, handleCustomUpdate);
       window.removeEventListener("storage", handleStorageChange);
     };
-  }, [reloadData]);
+  }, []);
 
   const addFaq = useCallback((data: Omit<FaqItem, "id">) => {
     const current = getStoredFaqs();
+    const currentAdmin = getCurrentAdmin();
+    const resolvedAgency =
+      data.agency ||
+      (currentAdmin.role === "Admin OPD" ? currentAdmin.agency : "Diskominfosantik");
     const newFaq: FaqItem = {
       ...data,
+      agency: resolvedAgency,
+      category:
+        currentAdmin.role === "Admin OPD" && (!data.category || data.category === "akun")
+          ? "dinas"
+          : data.category || "dinas",
       id: `faq-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       order: data.order || current.length + 1,
       isActive: data.isActive !== undefined ? data.isActive : true,
+      views: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -1961,8 +2537,8 @@ export function useFaqs() {
       action: "CREATE",
       entity: "FAQ",
       entityId: newFaq.id,
-      details: `FAQ baru ditambahkan: "${newFaq.question.slice(0, 45)}..."`,
-      performedBy: "Admin SPBE",
+      details: `FAQ baru ditambahkan [${newFaq.agency}]: "${newFaq.question.slice(0, 45)}..."`,
+      performedBy: currentAdmin.name || "Admin SPBE",
     });
 
     if (typeof fetch !== "undefined") {
@@ -1970,7 +2546,7 @@ export function useFaqs() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newFaq),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -1998,7 +2574,7 @@ export function useFaqs() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, ...updates }),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -2030,7 +2606,7 @@ export function useFaqs() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, isActive: newStatus }),
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -2052,7 +2628,24 @@ export function useFaqs() {
     if (typeof fetch !== "undefined") {
       fetch(`/api/faqs?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
-      }).catch(() => {});
+      }).catch(() => { });
+    }
+  }, []);
+
+  const incrementFaqClick = useCallback((id: string) => {
+    const current = getStoredFaqs();
+    const updated = current.map((item) =>
+      item.id === id ? { ...item, views: (item.views || 0) + 1 } : item
+    );
+    saveStoredFaqs(updated);
+    setFaqs(updated);
+
+    if (typeof fetch !== "undefined") {
+      fetch("/api/faqs", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, incrementViews: true }),
+      }).catch(() => { });
     }
   }, []);
 
@@ -2076,7 +2669,26 @@ export function useFaqs() {
     toggleFaqActive,
     deleteFaq,
     resetFaqsToDefault,
+    incrementFaqClick,
   };
+}
+
+/**
+ * Standalone helper to increment FAQ view counter from public portal or widgets
+ */
+export function incrementFaqClick(id: string): void {
+  const current = getStoredFaqs();
+  const updated = current.map((item) =>
+    item.id === id ? { ...item, views: (item.views || 0) + 1 } : item
+  );
+  saveStoredFaqs(updated);
+  if (typeof fetch !== "undefined") {
+    fetch("/api/faqs", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, incrementViews: true }),
+    }).catch(() => { });
+  }
 }
 
 // ============================================================================
@@ -2090,6 +2702,14 @@ export const DEFAULT_CURRENT_ADMIN: CurrentAdminInfo = {
   email: "admin@bekasikab.go.id",
   role: "Super Admin",
   agency: "Diskominfosantik",
+};
+
+export const EMPTY_CURRENT_ADMIN: CurrentAdminInfo = {
+  name: "",
+  username: "",
+  email: "",
+  role: "Admin OPD",
+  agency: "",
 };
 
 export const ADMIN_TOKEN_KEY = "spbe_admin_token";
@@ -2132,17 +2752,21 @@ export function removeAdminCookie(name: string): void {
 export function isAuthenticatedAdmin(): boolean {
   if (typeof window === "undefined") return false;
   try {
+    const admin = getCurrentAdmin();
+    if (!admin.username || admin.username.trim() === "") {
+      return false;
+    }
     const hasToken = Boolean(
       sessionStorage.getItem(ADMIN_TOKEN_KEY) ||
       localStorage.getItem(ADMIN_TOKEN_KEY) ||
       getAdminCookie(ADMIN_TOKEN_KEY)
     );
-    const hasUser = Boolean(
+    const hasSessionCookie = Boolean(getAdminCookie(ADMIN_COOKIE_SESSION_KEY));
+    const hasStoredUser = Boolean(
       sessionStorage.getItem(CURRENT_ADMIN_STORAGE_KEY) ||
-      localStorage.getItem(CURRENT_ADMIN_STORAGE_KEY) ||
-      getAdminCookie(ADMIN_COOKIE_SESSION_KEY)
+      localStorage.getItem(CURRENT_ADMIN_STORAGE_KEY)
     );
-    return hasToken && hasUser;
+    return Boolean(hasStoredUser || hasSessionCookie || hasToken);
   } catch {
     return false;
   }
@@ -2199,7 +2823,7 @@ export function getCurrentAdmin(): CurrentAdminInfo {
           username: parsed.username || "admin_kominfo",
           email: parsed.email || "admin@bekasikab.go.id",
           role: parsed.role,
-          agency: parsed.agency || "Diskominfosantik",
+          agency: parsed.agency || parsed.name || "Diskominfosantik",
         };
 
         // Ensure token & cookies are synced
@@ -2211,7 +2835,9 @@ export function getCurrentAdmin(): CurrentAdminInfo {
         if (existingToken) {
           sessionStorage.setItem(ADMIN_TOKEN_KEY, existingToken);
           localStorage.setItem(ADMIN_TOKEN_KEY, existingToken);
-          setAdminCookie(ADMIN_TOKEN_KEY, existingToken, 7);
+          if (existingToken.includes(".")) {
+            setAdminCookie(ADMIN_TOKEN_KEY, existingToken, 7);
+          }
           setAdminCookie(ADMIN_COOKIE_SESSION_KEY, JSON.stringify(adminData), 7);
           setAdminCookie(ADMIN_COOKIE_ROLE_KEY, adminData.role, 7);
         }
@@ -2231,7 +2857,11 @@ export function getCurrentAdmin(): CurrentAdminInfo {
  * - localStorage (persistence across F5 refresh & tab close)
  * - document.cookie (accessible by Next.js Edge Middleware)
  */
-export function saveCurrentAdmin(admin: CurrentAdminInfo, rememberMe = true): void {
+export function saveCurrentAdmin(
+  admin: CurrentAdminInfo,
+  rememberMe = true,
+  token?: string
+): void {
   if (typeof window === "undefined") return;
   try {
     const stringified = JSON.stringify(admin);
@@ -2245,19 +2875,24 @@ export function saveCurrentAdmin(admin: CurrentAdminInfo, rememberMe = true): vo
     }
 
     // 3. Ensure a persistent token exists
-    let token =
-      localStorage.getItem(ADMIN_TOKEN_KEY) ||
+    let activeToken =
+      token ||
       sessionStorage.getItem(ADMIN_TOKEN_KEY) ||
+      localStorage.getItem(ADMIN_TOKEN_KEY) ||
       getAdminCookie(ADMIN_TOKEN_KEY);
 
-    if (!token) {
-      token = `spbe_token_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    if (activeToken) {
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, activeToken);
+      if (rememberMe) {
+        localStorage.setItem(ADMIN_TOKEN_KEY, activeToken);
+      }
+      // Only set cookie if explicit token was provided or it's a signed JWT (has dots)
+      if (token || activeToken.includes(".")) {
+        setAdminCookie(ADMIN_TOKEN_KEY, activeToken, rememberMe ? 7 : 1);
+      }
     }
-    sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
-    localStorage.setItem(ADMIN_TOKEN_KEY, token);
 
-    // 4. Set cookies for Next.js Edge Middleware & SSR
-    setAdminCookie(ADMIN_TOKEN_KEY, token, rememberMe ? 7 : 1);
+    // 4. Set session cookies for Next.js Edge Middleware & SSR
     setAdminCookie(ADMIN_COOKIE_SESSION_KEY, stringified, rememberMe ? 7 : 1);
     setAdminCookie(ADMIN_COOKIE_ROLE_KEY, admin.role, rememberMe ? 7 : 1);
 
@@ -2286,7 +2921,7 @@ export function clearCurrentAdmin(): void {
     removeAdminCookie(ADMIN_COOKIE_ROLE_KEY);
 
     // Securely clear server-side HttpOnly cookies
-    fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    fetch("/api/auth/logout", { method: "POST" }).catch(() => { });
 
     window.dispatchEvent(
       new CustomEvent(CURRENT_ADMIN_UPDATED_EVENT, { detail: DEFAULT_CURRENT_ADMIN })

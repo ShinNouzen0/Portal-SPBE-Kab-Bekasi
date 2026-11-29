@@ -13,8 +13,10 @@ import {
   CheckCircle2,
   HelpCircle,
   Users,
+  Image as ImageIcon,
 } from "lucide-react";
 import { DigitalService } from "@/types";
+import ServiceLogo from "@/components/ui/ServiceLogo";
 import clsx from "clsx";
 
 interface ServiceFormModalProps {
@@ -220,6 +222,91 @@ export default function ServiceFormModal({
                   <AlertCircle className="w-3.5 h-3.5" /> {errors.url}
                 </p>
               )}
+            </div>
+
+            {/* Logo Layanan & Pratinjau Visual */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80">
+              <div className="flex items-center justify-between mb-2.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Logo / Ikon Layanan Digital
+                </label>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  URL Web (.png, .svg) atau Path Asset
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center gap-3.5">
+                {/* Live Preview Box */}
+                <div className="flex flex-col items-center justify-center p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm shrink-0">
+                  <ServiceLogo
+                    src={formData.logo}
+                    alt={formData.name || "Preview"}
+                    category={formData.category}
+                    size="lg"
+                  />
+                  <span className="text-[10px] text-slate-400 font-semibold mt-1.5">
+                    Live Pratinjau
+                  </span>
+                </div>
+
+                {/* Input & Presets */}
+                <div className="flex-1 w-full space-y-2">
+                  <div className="relative">
+                    <ImageIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={formData.logo || ""}
+                      onChange={(e) => setFormData({ ...formData, logo: e.target.value })}
+                      placeholder="/logos/services/... atau https://..."
+                      className="w-full pl-10 pr-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all font-mono"
+                    />
+                  </div>
+
+                  {/* Preset Buttons */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] text-slate-400 font-medium mr-1">Preset Cepat:</span>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, logo: "/logos/default.png" })}
+                      className={clsx(
+                        "px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer",
+                        !formData.logo || formData.logo === "/logos/default.png"
+                          ? "bg-blue-50 dark:bg-blue-950/60 border-blue-400 text-blue-600 dark:text-blue-400"
+                          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      )}
+                    >
+                      ✨ Ikon Kategori Otomatis
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, logo: "/logos/logo-pemda.png" })}
+                      className={clsx(
+                        "px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer",
+                        formData.logo === "/logos/logo-pemda.png"
+                          ? "bg-blue-50 dark:bg-blue-950/60 border-blue-400 text-blue-600 dark:text-blue-400"
+                          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      )}
+                    >
+                      🏛️ Logo Pemda
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, logo: "/logos/logo-spbe.png" })}
+                      className={clsx(
+                        "px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition-all cursor-pointer",
+                        formData.logo === "/logos/logo-spbe.png"
+                          ? "bg-blue-50 dark:bg-blue-950/60 border-blue-400 text-blue-600 dark:text-blue-400"
+                          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      )}
+                    >
+                      🌐 Logo SPBE
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">
+                    Jika logo kosong/gagal memuat, sistem otomatis merender lambang vektor sektor <strong>{formData.category || "kategori"}</strong>.
+                  </p>
+                </div>
+              </div>
             </div>
 
             {/* Pilihan Tipe Layanan Digital (Segmented Visual Cards) */}

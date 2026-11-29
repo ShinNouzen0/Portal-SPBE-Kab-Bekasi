@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -13,7 +14,6 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
-  Database,
   Sparkles,
   ShieldCheck,
   X,
@@ -110,47 +110,66 @@ export default function AdminSidebar({
   const { faqs } = useFaqs();
   const { currentAdmin, isSuperAdmin } = useCurrentAdmin();
 
-  // Calculate OPD services count for non-superadmin
+  // Calculate OPD services count for non-superadmin and featured count memoized
   const targetAgency = currentAdmin.agency?.toLowerCase().trim() || "";
-  const opdServicesCount = services.filter((s) => {
-    const sAgency = s.agency?.toLowerCase().trim() || "";
-    return (
-      sAgency === targetAgency ||
-      sAgency.includes(targetAgency) ||
-      targetAgency.includes(sAgency)
-    );
-  }).length;
 
-  const featuredCount = services.filter((s) => s.isFeatured).length;
+  const { opdServicesCount, featuredCount } = useMemo(() => {
+    let opdCount = 0;
+    let featCount = 0;
+    for (let i = 0; i < services.length; i++) {
+      const s = services[i];
+      if (s.isFeatured) featCount++;
+      const sAgency = s.agency?.toLowerCase().trim() || "";
+      if (
+        sAgency === targetAgency ||
+        sAgency.includes(targetAgency) ||
+        targetAgency.includes(sAgency)
+      ) {
+        opdCount++;
+      }
+    }
+    return { opdServicesCount: opdCount, featuredCount: featCount };
+  }, [services, targetAgency]);
 
-  const navItems = ADMIN_NAV_ITEMS.map((item) => {
-    if (item.href === "/admin/services") {
-      return {
-        ...item,
-        badge: isSuperAdmin ? String(services.length) : String(opdServicesCount),
-      };
-    }
-    if (item.href === "/admin/opd") {
-      return { ...item, badge: String(opdList.length) };
-    }
-    if (item.href === "/admin/featured") {
-      return { ...item, badge: String(featuredCount) };
-    }
-    if (item.href === "/admin/spbe") {
-      return { ...item, badge: latestSpbe ? latestSpbe.indeks.toFixed(2) : (DEFAULT_SPBE_DATA[0]?.indeks ? DEFAULT_SPBE_DATA[0].indeks.toFixed(2) : "0.00") };
-    }
-    if (item.href === "/admin/faq") {
-      return { ...item, badge: String(faqs.length) };
-    }
-    return item;
-  });
+  const navItems = useMemo(() => {
+    return ADMIN_NAV_ITEMS.map((item) => {
+      if (item.href === "/admin/services") {
+        return {
+          ...item,
+          badge: isSuperAdmin ? String(services.length) : String(opdServicesCount),
+        };
+      }
+      if (item.href === "/admin/opd") {
+        return { ...item, badge: String(opdList.length) };
+      }
+      if (item.href === "/admin/featured") {
+        return { ...item, badge: String(featuredCount) };
+      }
+      if (item.href === "/admin/spbe") {
+        return {
+          ...item,
+          badge: latestSpbe
+            ? latestSpbe.indeks.toFixed(2)
+            : DEFAULT_SPBE_DATA[0]?.indeks
+            ? DEFAULT_SPBE_DATA[0].indeks.toFixed(2)
+            : "0.00",
+        };
+      }
+      if (item.href === "/admin/faq") {
+        return { ...item, badge: String(faqs.length) };
+      }
+      return item;
+    });
+  }, [services.length, opdServicesCount, opdList.length, featuredCount, latestSpbe, faqs.length, isSuperAdmin]);
 
   // RBAC: Super Admin gets all menus, Admin OPD only gets Dashboard, Services, and FAQ
-  const allowedOpdRoutes = ["/admin", "/admin/services", "/admin/faq"];
-  const visibleNavItems = navItems.filter((item) => {
-    if (isSuperAdmin) return true;
-    return allowedOpdRoutes.includes(item.href);
-  });
+  const allowedOpdRoutes = useMemo(() => ["/admin", "/admin/services", "/admin/faq"], []);
+  const visibleNavItems = useMemo(() => {
+    return navItems.filter((item) => {
+      if (isSuperAdmin) return true;
+      return allowedOpdRoutes.includes(item.href);
+    });
+  }, [navItems, isSuperAdmin, allowedOpdRoutes]);
 
   const sidebarContent = (
     <div className="flex flex-col h-full max-h-screen bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 select-none overflow-hidden">
@@ -206,31 +225,6 @@ export default function AdminSidebar({
         </button>
       </div>
 
-      {/* Database Connection Pill */}
-      <div className="px-3 pt-3">
-        <div
-          className={clsx(
-            "rounded-xl border transition-all duration-200 p-2.5 flex items-center",
-            isCollapsed ? "justify-center" : "gap-2.5",
-            "bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-transparent border-emerald-500/20 text-emerald-800 dark:text-emerald-300"
-          )}
-          title="Supabase PostgreSQL: Connected & Ready"
-        >
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0 relative">
-            <span className="absolute inset-0 rounded-full bg-emerald-400 animate-ping opacity-75" />
-          </div>
-          {!isCollapsed && (
-            <div className="flex items-center justify-between w-full min-w-0">
-              <span className="text-xs font-semibold tracking-tight truncate flex items-center gap-1.5">
-                <Database className="w-3.5 h-3.5" /> Supabase DB
-              </span>
-              <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-mono">
-                Online
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
 
       {/* Nav Menu Items */}
       <div className="flex-1 min-h-0 px-3 py-4 space-y-1.5 overflow-y-auto custom-scrollbar">

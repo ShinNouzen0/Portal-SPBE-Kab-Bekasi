@@ -5,44 +5,60 @@ import { Accessibility, Type, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function AccessibilityWidget() {
+  const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [fontSizeMultiplier, setFontSizeMultiplier] = useState(1);
 
-  // Initialize from localStorage on mount
+  // Initialize from localStorage on mount (hydration-safe)
   useEffect(() => {
-    const savedSize = localStorage.getItem("spbe-font-size");
-    if (savedSize) {
-      const size = parseFloat(savedSize);
-      setFontSizeMultiplier(size);
-      applyFontSize(size);
-    }
+    setMounted(true);
+    try {
+      const savedSize = localStorage.getItem("spbe-font-size");
+      if (savedSize) {
+        const size = parseFloat(savedSize);
+        if (!isNaN(size) && size >= 0.9 && size <= 1.3) {
+          setFontSizeMultiplier(size);
+          applyFontSize(size);
+        }
+      }
+    } catch {}
   }, []);
 
   const applyFontSize = (multiplier: number) => {
-    // Normal browser font size is usually 16px (100%)
-    // By changing the root font size, all REM-based tailwind classes scale automatically!
-    document.documentElement.style.fontSize = `${multiplier * 100}%`;
+    if (typeof document !== "undefined") {
+      document.documentElement.style.fontSize = `${multiplier * 100}%`;
+    }
   };
 
   const handleIncrease = () => {
     const newSize = Math.min(fontSizeMultiplier + 0.1, 1.3); // Max 130%
     setFontSizeMultiplier(newSize);
     applyFontSize(newSize);
-    localStorage.setItem("spbe-font-size", newSize.toString());
+    try {
+      localStorage.setItem("spbe-font-size", newSize.toString());
+    } catch {}
   };
 
   const handleDecrease = () => {
     const newSize = Math.max(fontSizeMultiplier - 0.1, 0.9); // Min 90%
     setFontSizeMultiplier(newSize);
     applyFontSize(newSize);
-    localStorage.setItem("spbe-font-size", newSize.toString());
+    try {
+      localStorage.setItem("spbe-font-size", newSize.toString());
+    } catch {}
   };
 
   const handleReset = () => {
     setFontSizeMultiplier(1);
-    document.documentElement.style.removeProperty("font-size");
-    localStorage.removeItem("spbe-font-size");
+    if (typeof document !== "undefined") {
+      document.documentElement.style.removeProperty("font-size");
+    }
+    try {
+      localStorage.removeItem("spbe-font-size");
+    } catch {}
   };
+
+  if (!mounted) return null;
 
   return (
     <div className="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-50">
@@ -104,10 +120,10 @@ export default function AccessibilityWidget() {
 
               <button
                 onClick={handleReset}
-                className="w-full flex items-center justify-center gap-2 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30 rounded-xl transition-all active:scale-98 border border-transparent hover:border-red-200 dark:hover:border-red-900/50"
+                className="w-full flex items-center justify-center gap-2 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-700/60 rounded-xl transition-all active:scale-98"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Reset Pengaturan
+                Reset Ukuran Font
               </button>
             </div>
           </motion.div>

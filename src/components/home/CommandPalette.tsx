@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Command, ArrowRight } from "lucide-react";
 import { DigitalService } from "@/types";
+import ServiceLogo from "@/components/ui/ServiceLogo";
 
 interface CommandPaletteProps {
   services: DigitalService[];
@@ -44,8 +45,14 @@ export default function CommandPalette({ services, onSelectService }: CommandPal
     }
   }, [isOpen]);
 
-  const filteredServices = services
-    .filter((s) => s.name.toLowerCase().includes(query.toLowerCase()) || s.agency.toLowerCase().includes(query.toLowerCase()))
+  const filteredServices = (services || [])
+    .filter((s) => {
+      if (!s) return false;
+      const q = (query || "").toLowerCase();
+      const name = (s.name || "").toLowerCase();
+      const agency = (s.agency || "").toLowerCase();
+      return name.includes(q) || agency.includes(q);
+    })
     .slice(0, 5); // Limit results for performance
 
   return (
@@ -81,6 +88,7 @@ export default function CommandPalette({ services, onSelectService }: CommandPal
                 <input
                   ref={inputRef}
                   type="text"
+                  suppressHydrationWarning
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Cari layanan atau instansi..."
@@ -107,12 +115,20 @@ export default function CommandPalette({ services, onSelectService }: CommandPal
                         }}
                         className="w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-xl flex items-center justify-between group transition-colors"
                       >
-                        <div>
-                          <div className="font-semibold text-slate-900 dark:text-white mb-1 group-hover:text-blue-600 transition-colors">
-                            {service.name}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            {service.agency}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <ServiceLogo
+                            src={service.logo}
+                            alt={service.name}
+                            category={service.category}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-white mb-0.5 group-hover:text-blue-600 transition-colors truncate">
+                              {service.name}
+                            </div>
+                            <div className="text-xs text-slate-500 truncate">
+                              {service.agency}
+                            </div>
                           </div>
                         </div>
                         <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-1 transition-all" />
