@@ -91,10 +91,12 @@ model AdminUser {
 model Faq {
   id        String    @id @default(uuid())
   category  String    @default("layanan")
+  agency    String?   @default("Diskominfosantik")
   question  String
   answer    String    @db.Text
   order     Int       @default(0)
   isActive  Boolean   @default(true) @map("is_active")
+  views     Int       @default(0)
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
 

@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
     const created = await prisma.faq.create({
       data: {
         category,
+        agency,
         question,
         answer,
         order: Number(order) || 0,
@@ -108,17 +109,27 @@ export async function PUT(request: NextRequest) {
     }
 
     if (incrementViews) {
-      return NextResponse.json({ success: true, message: "FAQ view recorded" });
+      try {
+        const updatedView = await prisma.faq.update({
+          where: { id },
+          data: { views: { increment: 1 } },
+        });
+        return NextResponse.json({ success: true, data: updatedView, message: "FAQ view recorded" });
+      } catch {
+        return NextResponse.json({ success: true, message: "FAQ view recorded" });
+      }
     }
 
     const prismaData: {
       category?: string;
+      agency?: string;
       question?: string;
       answer?: string;
       order?: number;
       isActive?: boolean;
     } = {};
     if (category !== undefined) prismaData.category = category;
+    if (agency !== undefined) prismaData.agency = agency;
     if (question !== undefined) prismaData.question = question;
     if (answer !== undefined) prismaData.answer = answer;
     if (order !== undefined) prismaData.order = Number(order) || 0;
@@ -144,7 +155,7 @@ export async function PUT(request: NextRequest) {
       // ignore
     }
 
-    return NextResponse.json({ success: true, data: agency ? { ...updated, agency } : updated });
+    return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || "Gagal memperbarui FAQ" },

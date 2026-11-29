@@ -153,18 +153,22 @@ async function main() {
       where: { id: faq.id },
       update: {
         category: faq.category,
+        agency: faq.agency || "Diskominfosantik",
         question: faq.question,
         answer: faq.answer,
         order: faq.order,
         isActive: faq.isActive,
+        views: typeof faq.views === "number" ? faq.views : 0,
       },
       create: {
         id: faq.id,
         category: faq.category,
+        agency: faq.agency || "Diskominfosantik",
         question: faq.question,
         answer: faq.answer,
         order: faq.order,
         isActive: faq.isActive,
+        views: typeof faq.views === "number" ? faq.views : 0,
       },
     });
   }
